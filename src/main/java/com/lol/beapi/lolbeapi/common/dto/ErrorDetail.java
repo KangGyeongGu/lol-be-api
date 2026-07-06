@@ -1,0 +1,38 @@
+package com.lol.beapi.lolbeapi.common.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+import java.util.List;
+import java.util.Map;
+
+public record ErrorDetail(
+        @JsonProperty("code")
+        String code,
+
+        @JsonProperty("message")
+        String message,
+
+        @JsonProperty("details")
+        Map<String, Object> details
+) {
+    public record FieldError(
+            @JsonProperty("field")
+            String field,
+
+            @JsonProperty("reason")
+            String reason
+    ) {
+    }
+
+    public static ErrorDetail of(String code, String message) {
+        return new ErrorDetail(code, message, null);
+    }
+
+    public static ErrorDetail of(String code, String message, Map<String, Object> details) {
+        return new ErrorDetail(code, message, details);
+    }
+
+    public static ErrorDetail withFieldErrors(String code, String message, List<FieldError> fieldErrors) {
+        return new ErrorDetail(code, message, Map.of("fieldErrors", fieldErrors));
+    }
+}
