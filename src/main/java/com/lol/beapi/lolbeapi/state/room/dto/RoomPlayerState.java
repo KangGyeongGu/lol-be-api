@@ -10,7 +10,7 @@ public record RoomPlayerState(
         UUID roomId,
         UUID userId,
         ParticipantStatus participantStatus,
-        Instant jointedAt,
+        Instant joinedAt,
         Instant leftAt,
         Instant disconnectedAt
 ) {
