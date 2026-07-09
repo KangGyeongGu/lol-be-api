@@ -40,7 +40,7 @@ public class Submission {
     private Instant submittedAt;
 
     @Column(name = "submitted_elapsed_ms", nullable = false)
-    private Instant submittedElapsedMs;
+    private int submittedElapsedMs;
 
     @Column(name = "exec_time_ms", nullable = false)
     private int execTimeMs;
@@ -61,7 +61,7 @@ public class Submission {
 
     @Builder(access = AccessLevel.PRIVATE)
     private Submission(UUID gameId, UUID userId, Language language, String sourceCode,
-                       Instant submittedAt, Instant submittedElapsedMs, int execTimeMs, int memoryKb,
+                       Instant submittedAt, int submittedElapsedMs, int execTimeMs, int memoryKb,
                        JudgeStatus judgeStatus, List<TestcaseResult> testcaseResults) {
         this.gameId = gameId;
         this.userId = userId;
@@ -76,7 +76,7 @@ public class Submission {
     }
 
     public static Submission of(UUID gameId, UUID userId, Language language, String sourceCode,
-                       Instant submittedAt, Instant submittedElapsedMs, int execTimeMs, int memoryKb,
+                       Instant submittedAt, int submittedElapsedMs, int execTimeMs, int memoryKb,
                        JudgeStatus judgeStatus, List<TestcaseResult> testcaseResults) {
         return Submission.builder()
                 .gameId(gameId)
