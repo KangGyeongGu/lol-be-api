@@ -11,7 +11,7 @@ public record LoginResponse(
         String signupToken,
         UserSummaryResponse user
 ) {
-    public static LoginResponse of(String accessToken, String refreshToken, UserSummaryResponse user) {
+    public static LoginResponse ok(String accessToken, String refreshToken, UserSummaryResponse user) {
         return new LoginResponse("OK", accessToken, refreshToken, null, user);
     }
 
