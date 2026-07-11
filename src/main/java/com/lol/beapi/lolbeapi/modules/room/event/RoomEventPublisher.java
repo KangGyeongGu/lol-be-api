@@ -18,7 +18,7 @@ public interface RoomEventPublisher {
 
     void roomPlayerReady(UUID roomId, UUID userId, ParticipantStatus status);
 
-    void roomHostChanged(UUID roomId, UUID kickedUserId, UUID kickedByUserId, String reason);
+    void roomHostChanged(UUID roomId, UUID fromUserId, UUID newHostUserId, String reason);
 
     void roomKicked(UUID roomId, UUID kickedUserId, UUID kickedByUserId, Instant kickedAt);
 
