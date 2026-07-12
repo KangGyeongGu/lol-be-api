@@ -2,6 +2,8 @@ package com.lol.beapi.lolbeapi.modules.room.service;
 
 import com.lol.beapi.lolbeapi.common.exception.BusinessException;
 import com.lol.beapi.lolbeapi.common.exception.ErrorCode;
+import com.lol.beapi.lolbeapi.modules.game.domain.GameType;
+import com.lol.beapi.lolbeapi.modules.game.service.GameParticipant;
 import com.lol.beapi.lolbeapi.modules.game.service.GameService;
 import com.lol.beapi.lolbeapi.modules.room.domain.HostChangeReason;
 import com.lol.beapi.lolbeapi.modules.room.domain.ParticipantStatus;
@@ -270,8 +272,57 @@ public class RoomService {
         return buildRoomDetailResponse(roomId);
     }
 
-    public RoomDetailResponse startGame(UUID roomId, UUID userId) {
+    @Transactional
+    public UUID startGame(UUID roomId, UUID requesterId) {
+        RoomState room = roomStateStore.getRoom(roomId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.ROOM_NOT_FOUND));
 
+        // 방장만 게임 시작 요청 가능
+        if (!room.hostUserId().equals(requesterId)) {
+            throw new BusinessException(ErrorCode.NOT_HOST);
+        }
+
+        // 모든 참가자가 접속 중인지 검증
+        List<RoomPlayerState> active = roomStateStore.getPlayers(roomId).stream()
+                .filter(player -> player.leftAt() == null)
+                .toList();
+
+        // 1인 게임 시작 불가
+        if (active.size() < 2) {
+            throw new BusinessException(ErrorCode.NOT_ENOUGH_PLAYERS);
+        }
+
+        // 모든 참가자가 준비 상태인지 검증
+        if (!active.stream().allMatch(player -> player.participantStatus() == ParticipantStatus.READY)) {
+            throw new BusinessException(ErrorCode.NOT_ALL_READY);
+        }
+
+        // 현재 방 상태 최종 저장
+        UUID gameId = UUID.randomUUID();
+        Instant now = Instant.now();
+        RoomState updated = new RoomState(
+                room.id(), room.roomName(), room.gameType(), room.language(),
+                room.maxPlayers(), room.hostUserId(), gameId,
+                room.createdAt(), now
+        );
+        roomStateStore.saveRoom(updated);
+        long version = roomStateStore.incrementAndGetListVersion();
+
+        // Game 상태 초기화
+        boolean ranked = GameType.RANKED.name().equals(room.gameType());
+        GameType gameType = ranked ? GameType.RANKED : GameType.NORMAL;
+        List<GameParticipant> participants = active.stream()
+                .map(player -> new GameParticipant(player.id(), player.userId()))
+                .toList();
+
+        String pageRoute = (ranked ? "/game/ranked/" : "/game/normal") + gameId;
+        roomEventPublisher.roomGameStarted(
+                roomId, gameId, room.gameType(),
+                pageRoute, now, null, 0L);
+        roomEventPublisher.roomListUpsert(
+                RoomSummaryResponse.from(updated, active.size()), version);
+
+        return gameId;
     }
 
     private RoomDetailResponse buildRoomDetailResponse(UUID roomId) {
