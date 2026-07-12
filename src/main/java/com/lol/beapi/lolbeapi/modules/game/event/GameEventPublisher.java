@@ -14,7 +14,7 @@ public interface GameEventPublisher {
     void gameStageChanged(UUID gameId, UUID roomId, String gameType, String stage,
                           Instant stageStartedAt, Instant stageDeadlineAt, long remainingMs);
 
-    void gameStageChanged(UUID gameID, UUID roomId, String gameType, String stage,
+    void gameStageChanged(UUID gameId, UUID roomId, String gameType, String stage,
                           Instant stageStartedAt, Instant stageDeadlineAt, long remainingMs, Instant serverTime);
 
     void gameFinished(UUID gameId, UUID roomId, Instant finishedAt, List<GameFinishedResult> results);
@@ -38,7 +38,7 @@ public interface GameEventPublisher {
     /**
      * 인벤토리/이벤트
      * */
-    void itemEffectApplied(UUID gameId, String effectId, UUID itemId, UUID fromUserId, UUID toUserId, int durationSec, Instant startedAt, Instant purchasedAt);
+    void itemEffectApplied(UUID gameId, String effectId, UUID itemId, UUID fromUserId, UUID toUserId, int durationSec, Instant startedAt, Instant expiresAt);
 
     void spellEffectApplied(UUID gameId, String effectId, UUID spellId, UUID userId, int durationSec, Instant startedAt, Instant expiresAt);
 
