@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 
 @Slf4j
@@ -104,8 +105,7 @@ public class GameStageScheduler {
             return;
         }
 
-        Map<UUID, VoteTally> banTallies = tally(
-                bans, GameBanRecord::algorithmId, GameBanRecord::submittedAt);
+        Map<UUID, VoteTally> banTallies = tally(bans, GameBanRecord::algorithmId);
 
         UUID finalBannedAlgorithmId = selectWinner(banTallies);
         if (finalBannedAlgorithmId == null) return;
@@ -131,8 +131,7 @@ public class GameStageScheduler {
             return;
         }
 
-        Map<UUID, VoteTally> pickTallies = tally(
-                picks, GamePickRecord::algorithmId, GamePickRecord::submittedAt);
+        Map<UUID, VoteTally> pickTallies = tally(picks, GamePickRecord::algorithmId);
 
         UUID finalPickedAlgorithmId = selectWinner(pickTallies);
         if (finalPickedAlgorithmId == null) return;
@@ -148,47 +147,45 @@ public class GameStageScheduler {
         gameEventPublisher.gamePickFinalized(game.id(), game.roomId(), finalPickedAlgorithmId, Instant.now());
     }
 
-    private record VoteTally(UUID algorithmId, int votes, Instant firstSubmittedAt) {
-
+    private record VoteTally(UUID algorithmId, int votes) {
     }
 
     /**
      * algorithmId 단위로 제출 목록 집계
-     * 각 algorithmID에 대해 득표수 누적 및 가장 빠른 제출 시각 기록
+     * 각 algorithmID에 대해 득표수 조회
      * */
     private <T> Map<UUID, VoteTally> tally(
             List<T> submissions,
-            Function<T, UUID> algorithmIdOf,
-            Function<T, Instant> submittedAtOf
+            Function<T, UUID> algorithmIdOf
             ) {
         Map<UUID, VoteTally> tallies = new LinkedHashMap<>();
         for (T submission : submissions) {
             UUID algorithmId = algorithmIdOf.apply(submission);
-            Instant submittedAt = submittedAtOf.apply(submission);
             tallies.merge(
                     algorithmId,
-                    new VoteTally(algorithmId, 1, submittedAt),
-                    (existing, incoming) -> {
-                        Instant earliest = existing.firstSubmittedAt().isBefore(incoming.firstSubmittedAt())
-                                ? existing.firstSubmittedAt()
-                                : incoming.firstSubmittedAt();
-                        return new VoteTally(
-                                algorithmId, existing.votes() + incoming.votes(), earliest);
-                    });
+                    new VoteTally(algorithmId, 1),
+                    (existing, incoming) -> new VoteTally(
+                            algorithmId, existing.votes() + incoming.votes()));
         }
         return tallies;
     }
 
     private UUID selectWinner(Map<UUID, VoteTally> tallies) {
-        Comparator<VoteTally> tieBreak = Comparator
-                .comparingInt(VoteTally::votes).reversed()
-                .thenComparing(VoteTally::firstSubmittedAt)
-                .thenComparing(t -> t.algorithmId().toString());
+        int totalVotes = tallies.values().stream().mapToInt(VoteTally::votes).sum();
+        if (totalVotes == 0) {
+            return null;
+        }
 
-        return tallies.values().stream()
-                .min(tieBreak)
-                .map(VoteTally::algorithmId)
-                .orElse(null);
+        int target = ThreadLocalRandom.current().nextInt(totalVotes);
+        int cumulative = 0;
+        for (VoteTally tally : tallies.values()) {
+            cumulative += tally.votes();
+            if (target < cumulative) {
+                return tally.algorithmId();
+            }
+        }
+
+        return null;
     }
 
     private void publishGameStageChangedEvent(UUID gameId) {
