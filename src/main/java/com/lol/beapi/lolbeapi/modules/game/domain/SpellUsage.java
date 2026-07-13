@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "item_usage")
+@Table(name = "spell_usage")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SpellUsage {
