@@ -191,7 +191,7 @@ public class GameService {
         gameStateStore.saveGame(finishedGame);
 
         // 사용기록 최종 Write-Back
-        gameSnapshotWriter.flushUsage(gameId);
+        gameSnapshotWriter.flushUsages(gameId);
 
         // 게임 종료 결과 정산
         List<GameEventData.GameFinishedResult> results = gameResultService.computeResults(game);
