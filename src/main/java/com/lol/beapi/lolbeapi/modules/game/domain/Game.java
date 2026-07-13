@@ -85,6 +85,14 @@ public class Game {
                 .build();
     }
 
+    public void enterPlay(Instant stageStartedAt, Instant stageDeadlineAt, UUID finalBannedAlgorithmId, UUID finalPickedAlgorithmId) {
+        this.stage = GameStage.PLAY;
+        this.stageStartedAt = stageStartedAt;
+        this.stageDeadlineAt = stageDeadlineAt;
+        this.finalBannedAlgorithmId = finalBannedAlgorithmId;
+        this.finalPickedAlgorithmId = finalPickedAlgorithmId;
+    }
+
     public void markFinished(Instant finishedAt) {
         this.stage = GameStage.FINISHED;
         this.finishedAt = finishedAt;
