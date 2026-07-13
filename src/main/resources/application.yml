@@ -26,11 +26,6 @@ kakao:
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS}
 
-room:
-  cleanup:
-    interval-ms: 10000
-    disconnect-timeout-sec: 60
-
 management:
   endpoints:
     web:
@@ -46,6 +41,11 @@ management:
 
 judge:
   callback-secret: ${JUDGE_CALLBACK_SECRET}
+
+room:
+  cleanup:
+    interval-ms: 10000
+    disconnect-timeout-sec: 60
 
 game:
   stage-duration:
