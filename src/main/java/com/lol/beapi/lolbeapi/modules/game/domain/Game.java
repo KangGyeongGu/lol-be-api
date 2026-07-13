@@ -84,4 +84,9 @@ public class Game {
                 .createdAt(createdAt)
                 .build();
     }
+
+    public void markFinished(Instant finishedAt) {
+        this.stage = GameStage.FINISHED;
+        this.finishedAt = finishedAt;
+    }
 }
