@@ -1,0 +1,159 @@
+name: lol-be-loadtest
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lol
+      POSTGRES_USER: lol
+      POSTGRES_PASSWORD: lol
+    ports:
+      - "5433:5432"
+    volumes:
+      - ../.data/loadtest/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lol"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - lolnet
+
+  redis:
+    image: redis:7-alpine
+    networks:
+      - lolnet
+
+  app1:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+    image: lol-be-api:loadtest
+    cpus: "2"
+    mem_limit: 2g
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-false}
+      APP_LOCK_DISTRIBUTED: ${APP_LOCK_DISTRIBUTED:-true}
+      GAME_STAGEDURATION_PLAY: "30"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      JUDGE_CALLBACK_SECRET: loadtest-judge-callback-secret
+      INSTANCE_ID: app1
+      DB_URL: jdbc:postgresql://postgres:5432/lol
+      DB_USERNAME: lol
+      DB_PASSWORD: lol
+      JWT_SECRET_KEY: loadtest-secret-key-which-is-long-enough-0123456789
+      KAKAO_CLIENT_ID: dummy
+      KAKAO_CLIENT_SECRET: dummy
+      KAKAO_REDIRECT_URI: http://localhost/cb
+      CORS_ALLOWED_ORIGINS: "http://localhost:8080,http://localhost:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+    ports:
+      - "8081:8080"
+    networks:
+      - lolnet
+
+  app2:
+    image: lol-be-api:loadtest
+    cpus: "2"
+    mem_limit: 2g
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-false}
+      APP_LOCK_DISTRIBUTED: ${APP_LOCK_DISTRIBUTED:-true}
+      GAME_STAGEDURATION_PLAY: "30"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      JUDGE_CALLBACK_SECRET: loadtest-judge-callback-secret
+      INSTANCE_ID: app2
+      DB_URL: jdbc:postgresql://postgres:5432/lol
+      DB_USERNAME: lol
+      DB_PASSWORD: lol
+      JWT_SECRET_KEY: loadtest-secret-key-which-is-long-enough-0123456789
+      KAKAO_CLIENT_ID: dummy
+      KAKAO_CLIENT_SECRET: dummy
+      KAKAO_REDIRECT_URI: http://localhost/cb
+      CORS_ALLOWED_ORIGINS: "http://localhost:8080,http://localhost:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+    networks:
+      - lolnet
+
+  nginx:
+    image: nginx:alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:80"
+    depends_on:
+      - app1
+      - app2
+    networks:
+      - lolnet
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../.data/loadtest/prometheus:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - lolnet
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ../.data/loadtest/grafana:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - lolnet
+
+  k6:
+    image: grafana/k6:latest
+    profiles: ["tools"]
+    volumes:
+      - ./k6:/scripts:ro
+    environment:
+      JWT_SECRET_KEY: loadtest-secret-key-which-is-long-enough-0123456789
+      TARGET: ${TARGET:-http://app1:8080}
+      WS_TARGET: ${WS_TARGET:-ws://app1:8080/ws}
+      USER_COUNT: ${USER_COUNT:-5000}
+      CASE: ${CASE:-}
+      WS_CONNS: ${WS_CONNS:-500}
+      GAME_RATE: ${GAME_RATE:-1}
+      GAME_PEAK_RATE: ${GAME_PEAK_RATE:-}
+      RUN_DURATION: ${RUN_DURATION:-5m}
+      PLAY_WINDOW_S: ${PLAY_WINDOW_S:-25}
+    entrypoint: ["k6"]
+    networks:
+      - lolnet
+
+networks:
+  lolnet:
+    driver: bridge
