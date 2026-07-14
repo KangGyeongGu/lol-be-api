@@ -83,10 +83,10 @@ public class RoomController {
         return ApiResponse.success(response, RequestContextHolder.getRequestId());
     }
 
-//    @PostMapping("/{roomId}/start")
-//    public ApiResponse<UUID> startGame(@PathVariable UUID roomId) {
-//        UUID userId = UUID.fromString(SecurityUtil.getCurrentUserId());
-//        RoomDetailResponse response = roomService.startGame(roomId, userId);
-//        return ApiResponse.success(response, RequestContextHolder.getRequestId());
-//    }
+    @PostMapping("/{roomId}/start")
+    public ApiResponse<UUID> startGame(@PathVariable UUID roomId) {
+        UUID userId = UUID.fromString(SecurityUtil.getCurrentUserId());
+        UUID response = roomService.startGame(roomId, userId);
+        return ApiResponse.success(response, RequestContextHolder.getRequestId());
+    }
 }
