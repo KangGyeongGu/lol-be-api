@@ -314,6 +314,7 @@ public class RoomService {
         List<GameParticipant> participants = active.stream()
                 .map(player -> new GameParticipant(player.id(), player.userId()))
                 .toList();
+        gameService.createGame(gameId, roomId, gameType, participants, null);
 
         String pageRoute = (ranked ? "/game/ranked/" : "/game/normal") + gameId;
         roomEventPublisher.roomGameStarted(
