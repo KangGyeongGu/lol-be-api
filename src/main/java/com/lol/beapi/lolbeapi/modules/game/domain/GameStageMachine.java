@@ -13,11 +13,11 @@ public final class GameStageMachine {
         normal.put(GameStage.PLAY, GameStage.FINISHED);
 
         Map<GameStage, GameStage> ranked = new EnumMap<>(GameStage.class);
-        normal.put(GameStage.LOBBY, GameStage.BAN);
-        normal.put(GameStage.BAN, GameStage.PICK);
-        normal.put(GameStage.PICK, GameStage.SHOP);
-        normal.put(GameStage.SHOP, GameStage.PLAY);
-        normal.put(GameStage.PLAY, GameStage.FINISHED);
+        ranked.put(GameStage.LOBBY, GameStage.BAN);
+        ranked.put(GameStage.BAN, GameStage.PICK);
+        ranked.put(GameStage.PICK, GameStage.SHOP);
+        ranked.put(GameStage.SHOP, GameStage.PLAY);
+        ranked.put(GameStage.PLAY, GameStage.FINISHED);
 
         Map<GameType, Map<GameStage, GameStage>> table = new EnumMap<>(GameType.class);
         table.put(GameType.NORMAL, normal);
