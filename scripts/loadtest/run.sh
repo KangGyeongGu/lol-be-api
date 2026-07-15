@@ -13,8 +13,6 @@ Commands:
   seed [N]                      Seed N deterministic virtual users (default 5000; postgres must be up)
   up-single                     Start postgres + app1 + prometheus + grafana (in-memory)
   up-multi                      Start postgres + app1 + app2 + nginx + prometheus + grafana (in-memory)
-  up-single-redis               up-single + redis, APP_REDIS_ENABLED=true (redis 토글 on)
-  up-multi-redis                up-multi + redis, APP_REDIS_ENABLED=true (redis 토글 on)
   case <C1|C2|C3|C4> <single|multi>
                                 Run a load case against single (app1 direct) or multi (nginx).
                                 The case is profile-agnostic — run after any up-* command above.
@@ -32,8 +30,6 @@ Examples:
   scripts/loadtest/run.sh seed 5000
   scripts/loadtest/run.sh case C1 single
   scripts/loadtest/run.sh up-multi
-  scripts/loadtest/run.sh case C3 multi
-  scripts/loadtest/run.sh up-multi-redis
   scripts/loadtest/run.sh case C3 multi
   scripts/loadtest/run.sh down
 EOF
@@ -61,14 +57,6 @@ case "$cmd" in
     $COMPOSE up -d --wait postgres app1 app2 nginx prometheus grafana
     ;;
 
-  up-single-redis)
-    APP_REDIS_ENABLED="true" $COMPOSE up -d --wait postgres redis app1 prometheus grafana
-    ;;
-
-  up-multi-redis)
-    APP_REDIS_ENABLED="true" $COMPOSE up -d --wait postgres redis app1 app2 nginx prometheus grafana
-    ;;
-
   case)
     CASE_ID="${2:-}"
     TOPO="${3:-}"
@@ -92,7 +80,6 @@ case "$cmd" in
     echo ">> case $CASE_ID / $TOPO : TARGET=$TARGET WS_CONNS=$WS_CONNS GAME_RATE=$GAME_RATE GAME_PEAK_RATE=${GAME_PEAK_RATE:-none} RUN_DURATION=$RUN_DURATION"
 
     $COMPOSE --profile tools run --rm \
-      -e CASE="$CASE_ID" \
       -e TARGET="$TARGET" \
       -e WS_TARGET="$WS_TARGET" \
       -e WS_CONNS="$WS_CONNS" \

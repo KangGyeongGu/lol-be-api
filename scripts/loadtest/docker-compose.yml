@@ -4,9 +4,9 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: lol
-      POSTGRES_USER: lol
-      POSTGRES_PASSWORD: lol
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
       - "5433:5432"
     volumes:
@@ -19,11 +19,6 @@ services:
     networks:
       - lolnet
 
-  redis:
-    image: redis:7-alpine
-    networks:
-      - lolnet
-
   app1:
     build:
       context: ../../
@@ -32,22 +27,18 @@ services:
     cpus: "2"
     mem_limit: 2g
     environment:
-      SPRING_PROFILES_ACTIVE: prod
-      APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-false}
-      APP_LOCK_DISTRIBUTED: ${APP_LOCK_DISTRIBUTED:-true}
-      GAME_STAGEDURATION_PLAY: "30"
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
-      JUDGE_CALLBACK_SECRET: loadtest-judge-callback-secret
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      GAME_STAGEDURATION_PLAY: ${GAME_STAGEDURATION_PLAY}
+      JUDGE_CALLBACK_SECRET: ${JUDGE_CALLBACK_SECRET}
       INSTANCE_ID: app1
-      DB_URL: jdbc:postgresql://postgres:5432/lol
-      DB_USERNAME: lol
-      DB_PASSWORD: lol
-      JWT_SECRET_KEY: loadtest-secret-key-which-is-long-enough-0123456789
-      KAKAO_CLIENT_ID: dummy
-      KAKAO_CLIENT_SECRET: dummy
-      KAKAO_REDIRECT_URI: http://localhost/cb
-      CORS_ALLOWED_ORIGINS: "http://localhost:8080,http://localhost:8081"
+      DB_URL: ${DB_URL}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
+      KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
     depends_on:
       postgres:
         condition: service_healthy
@@ -67,22 +58,18 @@ services:
     cpus: "2"
     mem_limit: 2g
     environment:
-      SPRING_PROFILES_ACTIVE: prod
-      APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-false}
-      APP_LOCK_DISTRIBUTED: ${APP_LOCK_DISTRIBUTED:-true}
-      GAME_STAGEDURATION_PLAY: "30"
-      REDIS_HOST: redis
-      REDIS_PORT: "6379"
-      JUDGE_CALLBACK_SECRET: loadtest-judge-callback-secret
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
+      GAME_STAGEDURATION_PLAY: ${GAME_STAGEDURATION_PLAY}
+      JUDGE_CALLBACK_SECRET: ${JUDGE_CALLBACK_SECRET}
       INSTANCE_ID: app2
-      DB_URL: jdbc:postgresql://postgres:5432/lol
-      DB_USERNAME: lol
-      DB_PASSWORD: lol
-      JWT_SECRET_KEY: loadtest-secret-key-which-is-long-enough-0123456789
-      KAKAO_CLIENT_ID: dummy
-      KAKAO_CLIENT_SECRET: dummy
-      KAKAO_REDIRECT_URI: http://localhost/cb
-      CORS_ALLOWED_ORIGINS: "http://localhost:8080,http://localhost:8081"
+      DB_URL: ${DB_URL}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
+      KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
     depends_on:
       postgres:
         condition: service_healthy
@@ -140,16 +127,15 @@ services:
     volumes:
       - ./k6:/scripts:ro
     environment:
-      JWT_SECRET_KEY: loadtest-secret-key-which-is-long-enough-0123456789
-      TARGET: ${TARGET:-http://app1:8080}
-      WS_TARGET: ${WS_TARGET:-ws://app1:8080/ws}
-      USER_COUNT: ${USER_COUNT:-5000}
-      CASE: ${CASE:-}
-      WS_CONNS: ${WS_CONNS:-500}
-      GAME_RATE: ${GAME_RATE:-1}
-      GAME_PEAK_RATE: ${GAME_PEAK_RATE:-}
-      RUN_DURATION: ${RUN_DURATION:-5m}
-      PLAY_WINDOW_S: ${PLAY_WINDOW_S:-25}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      TARGET: ${TARGET}
+      WS_TARGET: ${WS_TARGET}
+      USER_COUNT: ${USER_COUNT}
+      WS_CONNS: ${WS_CONNS}
+      GAME_RATE: ${GAME_RATE}
+      GAME_PEAK_RATE: ${GAME_PEAK_RATE}
+      RUN_DURATION: ${RUN_DURATION}
+      PLAY_WINDOW_S: ${PLAY_WINDOW_S}
     entrypoint: ["k6"]
     networks:
       - lolnet
