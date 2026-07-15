@@ -46,6 +46,7 @@ public class RoomPresenceService {
     /**
      * 유저 재접속 시 UNREADY 상태로 복구.
      * */
+    @Transactional
     public void markConnected(UUID userId) {
         roomStateStore.getActiveRoomOfUser(userId).ifPresent(roomId ->
                 roomStateStore.getPlayer(roomId, userId).ifPresent(player -> {
@@ -55,6 +56,8 @@ public class RoomPresenceService {
                     RoomPlayerState reconnected = new RoomPlayerState(
                             player.id(), player.roomId(), player.userId(),
                             ParticipantStatus.UNREADY, player.joinedAt(), player.leftAt(), null);
+                    roomStateStore.savePlayer(reconnected);
+                    reflectGameConnection(roomId, userId, ConnectionStatus.CONNECTED);
                 }));
     }
 

@@ -110,7 +110,7 @@ public class GameService {
                 game.id(), game.roomId(), game.gameType(), nextStage.name(),
                 stageStartedAt, stageDeadlineAt,
                 game.startedAt(), game.finishedAt(),
-                game.finalBannedAlgorithmId(), game.finalPickedAlgorithmId(),
+                game.finalBannedAlgorithmId(), finalPickedAlgorithmId,
                 game.createdAt()
         );
 

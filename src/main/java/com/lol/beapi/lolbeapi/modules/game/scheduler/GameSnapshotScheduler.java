@@ -32,7 +32,7 @@ public class GameSnapshotScheduler {
             try {
                 GameState game = gameStateStore.getGame(gameId).orElse(null);
                 if (game == null) {
-                    return;
+                    continue;
                 }
 
                 if (!GameStage.PLAY.name().equals(game.stage())) {

@@ -81,7 +81,7 @@ public class GamePlayer {
                 .userId(userId)
                 .playerId(playerId)
                 .scoreBefore(scoreBefore)
-                .coinBefore(scoreBefore)
+                .coinBefore(coinBefore)
                 .build();
     }
 

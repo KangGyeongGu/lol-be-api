@@ -54,7 +54,7 @@ public class KakaoApiClient {
 
     public String getUserKakaoId(String kakaoAccessToken) {
         return execute(() -> {
-            KakaoUserInfoResponse response = restClient.post()
+            KakaoUserInfoResponse response = restClient.get()
                     .uri(kakaoProperties.userInfoUri())
                     .header("Authorization", "Bearer " + kakaoAccessToken)
                     .retrieve()

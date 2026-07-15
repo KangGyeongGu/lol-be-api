@@ -58,7 +58,7 @@ public class SecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
 
-                .authorizeHttpRequests(auth ->{
+                .authorizeHttpRequests(auth -> {
                     auth
                             .requestMatchers("/ws/**").permitAll()
                             .requestMatchers("/actuator/**").permitAll()

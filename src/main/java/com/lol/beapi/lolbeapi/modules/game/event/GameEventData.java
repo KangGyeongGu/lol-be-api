@@ -18,7 +18,7 @@ public final class GameEventData {
     public record PurchasedItem(String itemId, int quantity, int unitPrice, int totalPrice) {
     }
 
-    public record PurchasedSpell(String spellId, int quantity, int uniPrice, int totalPrice) {
+    public record PurchasedSpell(String spellId, int quantity, int unitPrice, int totalPrice) {
     }
 
     public record GameStageChangedEventData(String gameId, String roomId, String gameType, String stage,
@@ -31,7 +31,7 @@ public final class GameEventData {
         }
     }
 
-    public record GameBanSubmittedEventData(String gameId, String roomId, String playerId, String algorithmId, Instant submitted) {
+    public record GameBanSubmittedEventData(String gameId, String roomId, String playerId, String algorithmId, Instant submittedAt) {
     }
 
     public record GameBanFinalizedEventData(String gameId, String roomId, String finalBannedAlgorithmId, Instant finalizedAt) {

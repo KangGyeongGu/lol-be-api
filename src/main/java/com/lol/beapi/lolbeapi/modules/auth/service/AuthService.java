@@ -51,11 +51,11 @@ public class AuthService {
         String kakaoId = authTokenProvider.parseSignupToken(request.signupToken());
 
         if (userRepository.findByKakaoId(kakaoId).isPresent()) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "이미 가입된 사용자입니다.");
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "이미 가입된 사용자입니다.");
         }
 
         if (userRepository.existsByNickname(request.nickname())) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED, "이미 사용 중인 닉네임입니다.");
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED, "이미 사용 중인 닉네임입니다.");
         }
 
         try {

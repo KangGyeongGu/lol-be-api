@@ -45,17 +45,17 @@ public class GameStageScheduler {
 
         for (UUID gameId : activeGameIds) {
             try {
-                // (2) 게임 상태 조회
+                // 2. 게임 상태 조회
                 GameState game = gameStateStore.getGame(gameId).orElse(null);
                 if (game == null) continue;
 
                 GameStage currentStage = GameStage.valueOf(game.stage());
                 GameType gameType = GameType.valueOf(game.gameType());
 
-                // (3) FINISHED 게임 스킵
+                // 3. FINISHED 게임은 스킵
                 if (currentStage == GameStage.FINISHED) continue;
 
-                // (4) LOBBY 상태 -> 즉시 첫 스테이지로 전이
+                // 4. LOBBY 상태: 즉시 첫 stage로 전이
                 if (currentStage == GameStage.LOBBY) {
                     GameStage firstStage = GameStageMachine.nextStage(gameType, GameStage.LOBBY);
                     gameService.transitionStage(gameId, firstStage);
@@ -64,34 +64,43 @@ public class GameStageScheduler {
                     continue;
                 }
 
-                // (5) deadline 체크
+                // 5. deadline 체크
                 if (game.stageDeadlineAt() != null) {
                     boolean deadlineReached = !game.stageDeadlineAt().isAfter(now);
 
                     if (deadlineReached) {
                         if (currentStage == GameStage.PLAY) {
-                            publishGameStageChangedForFinished(gameId);
-                            List<GameEventData.GameFinishedResult> results = gameService.finishGame(gameId);
-                            gameEventPublisher.gameFinished(game.id(), game.roomId(), Instant.now(), results);
-                        }
-                    } else {
-                        if (currentStage == GameStage.BAN) {
-                            finalizeBan(gameId);
-                        } else if (currentStage == GameStage.PICK) {
-                            finalizePick(gameId);
-                        }
+                            publishGameStageChangedEventForFinished(gameId);
+                            List<GameEventData.GameFinishedResult> results =
+                                    gameService.finishGame(gameId);
+                            gameEventPublisher.gameFinished(
+                                    game.id(), game.roomId(),
+                                    Instant.now(), results);
+                        } else {
+                            if (currentStage == GameStage.BAN) {
+                                finalizeBan(gameId);
+                            } else if (currentStage == GameStage.PICK) {
+                                finalizePick(gameId);
+                            }
 
-                        GameStage nextStage = GameStageMachine.nextStage(gameType, currentStage);
-                        if (nextStage != null) {
-                            gameService.transitionStage(gameId, nextStage);
-                            transitionCount++;
-                            publishGameStageChangedEvent(gameId);
+                            GameStage nextStage = GameStageMachine.nextStage(gameType, currentStage);
+                            if (nextStage != null) {
+                                gameService.transitionStage(gameId, nextStage);
+                                transitionCount++;
+                                publishGameStageChangedEvent(gameId);
+                            }
                         }
                     }
                 }
             } catch (Exception e) {
+                // 예외 격리 — 한 게임의 실패가 다른 게임 처리에 전파되지 않도록 게임 단위로 격리합니다.
                 log.error("Failed to process stage transition for gameId={}", gameId, e);
             }
+        }
+
+        if (transitionCount > 0) {
+            log.info("Completed {} stage transitions across {} active games",
+                    transitionCount, activeGameIds.size());
         }
     }
 
@@ -199,7 +208,7 @@ public class GameStageScheduler {
                 game.stageStartedAt(), game.stageDeadlineAt(), remainingMs, now);
     }
 
-    private void publishGameStageChangedForFinished(UUID gameId) {
+    private void publishGameStageChangedEventForFinished(UUID gameId) {
         GameState game = gameStateStore.getGame(gameId).orElse(null);
         if (game == null) return;
 

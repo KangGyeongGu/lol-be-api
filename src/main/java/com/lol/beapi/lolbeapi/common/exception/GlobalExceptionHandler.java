@@ -122,7 +122,7 @@ public class GlobalExceptionHandler {
 
         ErrorDetail errorDetail = ErrorDetail.of(
                 ErrorCode.NOT_FOUND.getCode(),
-                ErrorCode.NOT_ENOUGH_PLAYERS.getDefaultMessage()
+                ErrorCode.NOT_FOUND.getDefaultMessage()
         );
 
         ErrorResponse response = ErrorResponse.of(errorDetail, requestId);

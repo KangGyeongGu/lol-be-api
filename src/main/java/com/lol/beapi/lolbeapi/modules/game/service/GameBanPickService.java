@@ -74,7 +74,7 @@ public class GameBanPickService {
         GameState game = gameStateStore.getGame(gameId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.GAME_NOT_FOUND));
 
-        if (!GameStage.BAN.name().equals(game.stage())) {
+        if (!GameStage.PICK.name().equals(game.stage())) {
             throw new BusinessException(ErrorCode.INVALID_STAGE_ACTION);
         }
 

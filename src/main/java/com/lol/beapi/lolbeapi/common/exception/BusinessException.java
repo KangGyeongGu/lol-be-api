@@ -19,6 +19,12 @@ public class BusinessException extends RuntimeException {
         this.details = null;
     }
 
+    public BusinessException(ErrorCode errorCode, Map<String, Object> details) {
+        super(errorCode.getDefaultMessage());
+        this.errorCode = errorCode;
+        this.details = details;
+    }
+
     public BusinessException(ErrorCode errorCode, String message, Map<String, Object> details) {
         super(message);
         this.errorCode = errorCode;

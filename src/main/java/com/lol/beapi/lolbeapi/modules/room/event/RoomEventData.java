@@ -48,7 +48,7 @@ public final class RoomEventData {
     /**
      * 강퇴당한 플레이어의 개인 큐에 강퇴 사실 전달
      * */
-    public record RoomKickedEventData(String roomID, String kickedByPlayerId, Instant kickedAt) {
+    public record RoomKickedEventData(String roomId, String kickedByPlayerId, Instant kickedAt) {
     }
 
     /**
