@@ -29,6 +29,9 @@ game:
     play: 30
 
 logging:
+  structured:
+    format:
+      console: ecs        # Spring Boot 3.4+ 내장 구조적 로깅(ECS JSON) — Loki가 필드로 파싱
   level:
     com.lol.beapi: INFO
     org.hibernate.SQL: WARN

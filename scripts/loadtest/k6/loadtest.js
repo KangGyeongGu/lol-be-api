@@ -210,10 +210,10 @@ export function wsIdle() {
       // STOMP CONNECT (네이티브 Authorization 헤더, 인터셉터가 검증)
       const connectFrame =
         'CONNECT\naccept-version:1.2\nheart-beat:10000,10000\n' +
-        'Authorization:Bearer ' + jwt + '\n\n ';
+        'Authorization:Bearer ' + jwt + '\n\n\u0000';
       socket.send(connectFrame);
       // 로비 방목록 토픽 SUBSCRIBE
-      const subFrame = 'SUBSCRIBE\nid:sub-0\ndestination:/topic/rooms/list\n\n ';
+      const subFrame = 'SUBSCRIBE\nid:sub-0\ndestination:/topic/rooms/list\n\n\u0000';
       socket.send(subFrame);
     });
 
@@ -391,9 +391,9 @@ function runPlayWindow(gameId, tokens, userIds, data) {
     socket.on('open', function () {
       socket.send(
         'CONNECT\naccept-version:1.2\nheart-beat:10000,10000\n' +
-        'Authorization:Bearer ' + tokens[0] + '\n\n ');
-      socket.send('SUBSCRIBE\nid:g\ndestination:/topic/games/' + gameId + '\n\n ');
-      socket.send('SUBSCRIBE\nid:gs\ndestination:/topic/games/' + gameId + '/state\n\n ');
+        'Authorization:Bearer ' + tokens[0] + '\n\n\u0000');
+      socket.send('SUBSCRIBE\nid:g\ndestination:/topic/games/' + gameId + '\n\n\u0000');
+      socket.send('SUBSCRIBE\nid:gs\ndestination:/topic/games/' + gameId + '/state\n\n\u0000');
     });
     socket.on('message', function (m) {
       if (m === '\n') socket.send('\n'); else gameBroadcasts.add(1);
