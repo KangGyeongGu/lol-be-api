@@ -7,31 +7,15 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
-  jpa:
-    hibernate:
-      ddl-auto: validate
-
-  flyway:
-    enabled: true
-    baseline-on-migrate: true
-    locations: classpath:db/migration
-
 server:
   tomcat:
     mbeanregistry:
       enabled: true
 
-game:
-  stage-duration:
-    ban: 10
-    pick: 10
-    shop: 10
-    play: 30
-
 logging:
   structured:
     format:
-      console: ecs        # Spring Boot 3.4+ 내장 구조적 로깅(ECS JSON) — Loki가 필드로 파싱
+      console: ecs
   level:
     com.lol.beapi: INFO
     org.hibernate.SQL: WARN
