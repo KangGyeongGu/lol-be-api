@@ -29,7 +29,7 @@ public class RedisEventPublisher implements EventPublisher {
 
     @Override
     public <T> void broadcast(String topic, EventType type, T data, Instant serverTime) {
-        publish(new StompBridgeMessage(StompBridgeMessage.USER, topic, null, EventEnvelope.of(type, data, serverTime)));
+        publish(new StompBridgeMessage(StompBridgeMessage.TOPIC, topic, null, EventEnvelope.of(type, data, serverTime)));
     }
 
     @Override
