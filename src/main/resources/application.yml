@@ -26,6 +26,8 @@ spring:
 app:
   redis:
     enabled: false
+  lock:
+    distributed: false
 
 jwt:
   secret-key: ${JWT_SECRET_KEY}
