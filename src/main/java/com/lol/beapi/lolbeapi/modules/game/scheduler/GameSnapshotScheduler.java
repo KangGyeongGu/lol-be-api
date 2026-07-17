@@ -6,6 +6,7 @@ import com.lol.beapi.lolbeapi.state.game.dto.GameState;
 import com.lol.beapi.lolbeapi.state.game.store.GameStateStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +22,7 @@ public class GameSnapshotScheduler {
     private final GameSnapshotWriter gameSnapshotWriter;
 
     @Scheduled(fixedRateString = "${game.snapshot.interval-ms}")
+    @SchedulerLock(name = "gameSnapshotScheduler", lockAtMostFor = "PT30S")
     public void snapshotActiveGame() {
         List<UUID> activeGameIds = gameStateStore.getAllActiveGameIds();
         if (activeGameIds.isEmpty()) {

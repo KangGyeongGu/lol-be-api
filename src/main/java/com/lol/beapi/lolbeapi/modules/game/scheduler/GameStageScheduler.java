@@ -13,6 +13,7 @@ import com.lol.beapi.lolbeapi.state.game.store.BanPickStateStore;
 import com.lol.beapi.lolbeapi.state.game.store.GameStateStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -32,6 +33,7 @@ public class GameStageScheduler {
     private final BanPickStateStore banPickStateStore;
 
     @Scheduled(fixedRate = 1000)
+    @SchedulerLock(name = "gameStageScheduler", lockAtMostFor = "PT30S")
     public void checkStageTransitions() {
 
         // (1) 상태저장소에서 활성 게임 ID 조회
@@ -166,7 +168,7 @@ public class GameStageScheduler {
     private <T> Map<UUID, VoteTally> tally(
             List<T> submissions,
             Function<T, UUID> algorithmIdOf
-            ) {
+    ) {
         Map<UUID, VoteTally> tallies = new LinkedHashMap<>();
         for (T submission : submissions) {
             UUID algorithmId = algorithmIdOf.apply(submission);
@@ -218,3 +220,7 @@ public class GameStageScheduler {
                 now, null, 0L, now);
     }
 }
+
+
+
+
