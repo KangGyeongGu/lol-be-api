@@ -1,5 +1,6 @@
 package com.lol.beapi.lolbeapi.modules.room.service;
 
+import com.lol.beapi.lolbeapi.common.lock.LockManager;
 import com.lol.beapi.lolbeapi.modules.game.domain.ConnectionStatus;
 import com.lol.beapi.lolbeapi.modules.room.domain.ParticipantStatus;
 import com.lol.beapi.lolbeapi.state.game.dto.GamePlayerState;
@@ -26,6 +27,7 @@ public class RoomPresenceService {
     private final RoomStateStore roomStateStore;
     private final RoomService roomService;
     private final GameStateStore gameStateStore;
+    private final LockManager lockManager;
 
     /**
      * 유저 연결 유실 시 DISCONNECTED soft marking.
@@ -33,14 +35,17 @@ public class RoomPresenceService {
     @Transactional
     public void markDisconnected(UUID userId) {
         roomStateStore.getActiveRoomOfUser(userId).ifPresent(roomId ->
-                roomStateStore.getPlayer(roomId, userId).ifPresent(player -> {
-                    RoomPlayerState disconnected = new RoomPlayerState(
-                            player.id(), player.roomId(), player.userId(),
-                            ParticipantStatus.DISCONNECTED, player.joinedAt(), player.leftAt(), Instant.now()
-                    );
-                    roomStateStore.savePlayer(disconnected);
-                    reflectGameConnection(roomId, userId, ConnectionStatus.DISCONNECTED);
-                }));
+                lockManager.runWithLock("room:" + roomId, Duration.ofSeconds(5), () -> {
+                    roomStateStore.getPlayer(roomId, userId).ifPresent(player -> {
+                        RoomPlayerState disconnected = new RoomPlayerState(
+                                player.id(), player.roomId(), player.userId(),
+                                ParticipantStatus.DISCONNECTED, player.joinedAt(), player.leftAt(), Instant.now()
+                        );
+                        roomStateStore.savePlayer(disconnected);
+                        reflectGameConnection(roomId, userId, ConnectionStatus.DISCONNECTED);
+                    });
+                })
+        );
     }
 
     /**
@@ -49,16 +54,19 @@ public class RoomPresenceService {
     @Transactional
     public void markConnected(UUID userId) {
         roomStateStore.getActiveRoomOfUser(userId).ifPresent(roomId ->
-                roomStateStore.getPlayer(roomId, userId).ifPresent(player -> {
-                    if (player.participantStatus() != ParticipantStatus.DISCONNECTED) {
-                        return;
-                    }
-                    RoomPlayerState reconnected = new RoomPlayerState(
-                            player.id(), player.roomId(), player.userId(),
-                            ParticipantStatus.UNREADY, player.joinedAt(), player.leftAt(), null);
-                    roomStateStore.savePlayer(reconnected);
-                    reflectGameConnection(roomId, userId, ConnectionStatus.CONNECTED);
-                }));
+                lockManager.runWithLock("room:" + roomId, Duration.ofSeconds(5), () -> {
+                    roomStateStore.getPlayer(roomId, userId).ifPresent(player -> {
+                        if (player.participantStatus() != ParticipantStatus.DISCONNECTED) {
+                            return;
+                        }
+                        RoomPlayerState reconnected = new RoomPlayerState(
+                                player.id(), player.roomId(), player.userId(),
+                                ParticipantStatus.UNREADY, player.joinedAt(), player.leftAt(), null);
+                        roomStateStore.savePlayer(reconnected);
+                        reflectGameConnection(roomId, userId, ConnectionStatus.CONNECTED);
+                    });
+                })
+        );
     }
 
     /**
