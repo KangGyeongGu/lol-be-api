@@ -13,9 +13,6 @@ server:
       enabled: true
 
 logging:
-  structured:
-    format:
-      console: ecs
   level:
     com.lol.beapi: INFO
     org.hibernate.SQL: WARN

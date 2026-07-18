@@ -38,3 +38,6 @@ out/
 ### ENV ###
 .env
 .env.*
+
+### local dependencies volume ###
+scripts/**/.data/

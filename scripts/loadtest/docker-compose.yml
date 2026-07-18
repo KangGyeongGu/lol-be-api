@@ -10,12 +10,42 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - ../.data/loadtest/postgres:/var/lib/postgresql/data
+      - ./.data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U lol"]
       interval: 5s
       timeout: 3s
       retries: 10
+    networks:
+      - lolnet
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - lolnet
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:latest
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - lolnet
+
+  redis-exporter:
+    image: oliver006/redis_exporter:latest
+    environment:
+      REDIS_ADDR: "redis://redis:6379"
+    depends_on:
+      redis:
+        condition: service_healthy
     networks:
       - lolnet
 
@@ -26,19 +56,12 @@ services:
     image: lol-be-api:loadtest
     cpus: "2"
     mem_limit: 2g
+    env_file:
+      - .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      GAME_STAGEDURATION_PLAY: ${GAME_STAGEDURATION_PLAY}
-      JUDGE_CALLBACK_SECRET: ${JUDGE_CALLBACK_SECRET}
       INSTANCE_ID: app1
-      DB_URL: ${DB_URL}
-      DB_USERNAME: ${DB_USERNAME}
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
-      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
-      KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-false}
+      APP_LOCK_DISTRIBUTED: ${APP_LOCK_DISTRIBUTED:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,7 +69,7 @@ services:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
       interval: 5s
       timeout: 3s
-      retries: 30
+      retries: 12
       start_period: 15s
     ports:
       - "8081:8080"
@@ -57,19 +80,12 @@ services:
     image: lol-be-api:loadtest
     cpus: "2"
     mem_limit: 2g
+    env_file:
+      - .env
     environment:
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
-      GAME_STAGEDURATION_PLAY: ${GAME_STAGEDURATION_PLAY}
-      JUDGE_CALLBACK_SECRET: ${JUDGE_CALLBACK_SECRET}
       INSTANCE_ID: app2
-      DB_URL: ${DB_URL}
-      DB_USERNAME: ${DB_USERNAME}
-      DB_PASSWORD: ${DB_PASSWORD}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
-      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID}
-      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET}
-      KAKAO_REDIRECT_URI: ${KAKAO_REDIRECT_URI}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-false}
+      APP_LOCK_DISTRIBUTED: ${APP_LOCK_DISTRIBUTED:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -77,7 +93,7 @@ services:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
       interval: 5s
       timeout: 3s
-      retries: 30
+      retries: 12
       start_period: 15s
     networks:
       - lolnet
@@ -89,16 +105,23 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      - app1
-      - app2
+      app1:
+        condition: service_healthy
+      app2:
+        condition: service_healthy
     networks:
       - lolnet
 
   prometheus:
     image: prom/prometheus:latest
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-remote-write-receiver
+      - --storage.tsdb.retention.time=30d
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ../.data/loadtest/prometheus:/prometheus
+      - ./.data/prometheus:/prometheus
     ports:
       - "9090:9090"
     networks:
@@ -111,7 +134,7 @@ services:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_SECURITY_ADMIN_PASSWORD: admin
     volumes:
-      - ../.data/loadtest/grafana:/var/lib/grafana
+      - ./.data/grafana:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
@@ -127,24 +150,9 @@ services:
     command: -config.file=/etc/loki/loki-config.yaml
     volumes:
       - ./loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
-      - ../.data/loadtest/loki:/loki
+      - ./.data/loki:/loki
     ports:
       - "3100:3100"
-    networks:
-      - lolnet
-
-  alloy:
-    image: grafana/alloy:latest
-    user: root
-    command:
-      - run
-      - /etc/alloy/config.alloy
-      - --storage.path=/var/lib/alloy/data
-    volumes:
-      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    depends_on:
-      - loki
     networks:
       - lolnet
 
@@ -153,6 +161,7 @@ services:
     profiles: ["tools"]
     volumes:
       - ./k6:/scripts:ro
+      - ./.data/runs:/runs
     environment:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       TARGET: ${TARGET}
@@ -163,6 +172,9 @@ services:
       GAME_PEAK_RATE: ${GAME_PEAK_RATE}
       RUN_DURATION: ${RUN_DURATION}
       PLAY_WINDOW_S: ${PLAY_WINDOW_S}
+      TESTID: ${TESTID}
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: "p(95),p(99),avg,max"
     entrypoint: ["k6"]
     networks:
       - lolnet
