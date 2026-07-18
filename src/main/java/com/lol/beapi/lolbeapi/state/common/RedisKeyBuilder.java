@@ -61,6 +61,8 @@ public final class RedisKeyBuilder {
         return P + "game:active";
     }
 
+    public static String gameDue() { return P + "game:due"; }
+
     public static String gamePlayers(UUID gameId) {
         return P + "game:" + gameId + ":players";
     }

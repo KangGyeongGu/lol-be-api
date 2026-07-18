@@ -35,17 +35,16 @@ public class GameStageScheduler {
     @Scheduled(fixedRate = 1000)
     @SchedulerLock(name = "gameStageScheduler", lockAtMostFor = "PT30S")
     public void checkStageTransitions() {
-
         // (1) 상태저장소에서 활성 게임 ID 조회
-        List<UUID> activeGameIds = gameStateStore.getAllActiveGameIds();
-        if (activeGameIds.isEmpty()) {
+        Instant now = Instant.now();
+        List<UUID> dueGameIds = gameStateStore.getDueGameIds(now);
+        if (dueGameIds.isEmpty()) {
             return;
         }
 
-        Instant now = Instant.now();
         int transitionCount = 0;
 
-        for (UUID gameId : activeGameIds) {
+        for (UUID gameId : dueGameIds) {
             try {
                 // 2. 게임 상태 조회
                 GameState game = gameStateStore.getGame(gameId).orElse(null);
@@ -101,8 +100,8 @@ public class GameStageScheduler {
         }
 
         if (transitionCount > 0) {
-            log.info("Completed {} stage transitions across {} active games",
-                    transitionCount, activeGameIds.size());
+            log.info("Completed {} stage transitions across {} due games",
+                    transitionCount, dueGameIds.size());
         }
     }
 

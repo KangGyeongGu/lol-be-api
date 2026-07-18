@@ -3,6 +3,7 @@ package com.lol.beapi.lolbeapi.state.game.store;
 import com.lol.beapi.lolbeapi.state.game.dto.GamePlayerState;
 import com.lol.beapi.lolbeapi.state.game.dto.GameState;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +17,8 @@ public interface GameStateStore {
     void deleteGame(UUID gameId);
 
     List<UUID> getAllActiveGameIds();
+
+    List<UUID> getDueGameIds(Instant now);
 
     void saveGamePlayer(GamePlayerState player);
 

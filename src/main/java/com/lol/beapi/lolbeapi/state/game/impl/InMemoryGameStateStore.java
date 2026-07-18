@@ -5,6 +5,7 @@ import com.lol.beapi.lolbeapi.state.game.dto.GameState;
 import com.lol.beapi.lolbeapi.state.game.store.GameStateStore;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +39,18 @@ public class InMemoryGameStateStore implements GameStateStore {
     @Override
     public List<UUID> getAllActiveGameIds() {
         return List.copyOf(games.keySet());
+    }
+
+    @Override
+    public List<UUID> getDueGameIds(Instant now) {
+        List<UUID> due = new ArrayList<>();
+        for (GameState game : games.values()) {
+            Instant deadline = game.stageDeadlineAt();
+            if (deadline == null || !deadline.isAfter(now)) {
+                due.add(game.id());
+            }
+        }
+        return due;
     }
 
     @Override

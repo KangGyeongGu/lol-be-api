@@ -11,6 +11,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -27,6 +28,7 @@ public class RedisGameStateStore implements GameStateStore {
     public void saveGame(GameState game) {
         redisTemplate.opsForValue().set(RedisKeyBuilder.game(game.id()), game);
         stringRedisTemplate.opsForSet().add(RedisKeyBuilder.gameActive(), game.id().toString());
+        stringRedisTemplate.opsForZSet().add(RedisKeyBuilder.gameDue(), game.id().toString(), dueScore(game));
     }
 
     @Override
@@ -38,6 +40,7 @@ public class RedisGameStateStore implements GameStateStore {
     public void deleteGame(UUID gameId) {
         // (1) 활성 게임 목록에서 제거
         stringRedisTemplate.opsForSet().remove(RedisKeyBuilder.gameActive(), gameId.toString());
+        stringRedisTemplate.opsForZSet().remove(RedisKeyBuilder.gameDue(), gameId.toString());
 
         // (2) 해당 게임 객체 및 활성 플레이어 제거
         redisTemplate.delete(List.of(
@@ -52,6 +55,16 @@ public class RedisGameStateStore implements GameStateStore {
     @Override
     public List<UUID> getAllActiveGameIds() {
         Set<String> members = stringRedisTemplate.opsForSet().members(RedisKeyBuilder.gameActive());
+        if (members == null || members.isEmpty()) return List.of();
+
+        return members.stream()
+                .map(UUID::fromString)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<UUID> getDueGameIds(Instant now) {
+        Set<String> members = stringRedisTemplate.opsForZSet().rangeByScore(RedisKeyBuilder.gameDue(), 0, now.toEpochMilli());
         if (members == null || members.isEmpty()) return List.of();
 
         return members.stream()
@@ -112,5 +125,10 @@ public class RedisGameStateStore implements GameStateStore {
                 userId.toString());
 
         return Long.valueOf(1L).equals(added);
+    }
+
+    private double dueScore(GameState game) {
+        Instant due = game.stageDeadlineAt() != null ? game.stageDeadlineAt() : game.createdAt();
+        return (due != null ? due : Instant.now()).toEpochMilli();
     }
 }

@@ -146,7 +146,7 @@ public class RedisRoomStateStore implements RoomStateStore {
             stringRedisTemplate.delete(RedisKeyBuilder.roomUserActive(player.userId()));
         } else {
             stringRedisTemplate.opsForSet().add(RedisKeyBuilder.roomActivePlayers(player.roomId()), player.userId().toString());
-            stringRedisTemplate.opsForValue().set(RedisKeyBuilder.roomUserActive(player.userId()), player.userId().toString());
+            stringRedisTemplate.opsForValue().set(RedisKeyBuilder.roomUserActive(player.userId()), player.roomId().toString());
         }
     }
 
