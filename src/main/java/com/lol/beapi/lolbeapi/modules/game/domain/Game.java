@@ -92,9 +92,4 @@ public class Game {
         this.finalBannedAlgorithmId = finalBannedAlgorithmId;
         this.finalPickedAlgorithmId = finalPickedAlgorithmId;
     }
-
-    public void markFinished(Instant finishedAt) {
-        this.stage = GameStage.FINISHED;
-        this.finishedAt = finishedAt;
-    }
 }

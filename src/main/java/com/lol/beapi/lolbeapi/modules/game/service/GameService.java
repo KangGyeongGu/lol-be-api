@@ -2,6 +2,7 @@ package com.lol.beapi.lolbeapi.modules.game.service;
 
 import com.lol.beapi.lolbeapi.common.exception.BusinessException;
 import com.lol.beapi.lolbeapi.common.exception.ErrorCode;
+import com.lol.beapi.lolbeapi.common.lock.LockManager;
 import com.lol.beapi.lolbeapi.modules.catalog.domain.Algorithm;
 import com.lol.beapi.lolbeapi.modules.catalog.repository.AlgorithmRepository;
 import com.lol.beapi.lolbeapi.modules.game.config.GameStageProperties;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -52,6 +54,7 @@ public class GameService {
     private final GameSnapshotWriter gameSnapshotWriter;
     private final GameResultService gameResultService;
     private final GameInventoryService gameInventoryService;
+    private final LockManager lockManager;
 
     @Transactional
     public GameState createGame(UUID gameId, UUID roomId, GameType gameType, List<GameParticipant> participants, List<Integer> scoresBefore) {
@@ -179,16 +182,12 @@ public class GameService {
             throw new BusinessException(ErrorCode.GAME_ALREADY_FINISHED);
         }
 
-        // 게임 결과 저장
         Instant finishedAt = Instant.now();
-        GameState finishedGame = new GameState(
-                game.id(), game.roomId(), game.gameType(), GameStage.FINISHED.name(),
-                finishedAt, null,
-                game.startedAt(), finishedAt,
-                game.finalBannedAlgorithmId(), game.finalPickedAlgorithmId(),
-                game.createdAt()
-        );
-        gameStateStore.saveGame(finishedGame);
+
+        // 정산 진입 가드
+        if (gameRepository.markFinishedIfNotYet(gameId, GameStage.FINISHED, finishedAt) == 0) {
+            throw new BusinessException(ErrorCode.GAME_ALREADY_FINISHED);
+        }
 
         // 사용기록 최종 Write-Back
         gameSnapshotWriter.flushUsages(gameId);
@@ -196,23 +195,21 @@ public class GameService {
         // 게임 종료 결과 정산
         List<GameEventData.GameFinishedResult> results = gameResultService.computeResults(game);
 
-        // 게임 종료 처리
-        gameRepository.findById(gameId)
-                .ifPresent(entity -> entity.markFinished(finishedAt));
-
         for (GamePlayerState player : gameStateStore.getGamePlayers(gameId)) {
             userRepository.findById(player.userId()).ifPresent(User::leaveGame);
         }
 
         // 방의 게임 진행 중 표시 해제
-        roomStateStore.getRoom(game.roomId()).ifPresent(room -> {
-            if (room.activeGameId() != null) {
-                roomStateStore.saveRoom(new RoomState(
-                        room.id(), room.roomName(), room.gameType(), room.language(),
-                        room.maxPlayers(), room.hostUserId(), null,
-                        room.createdAt(), Instant.now()
-                ));
-            }
+        lockManager.runWithLock("room:" + game.roomId(), Duration.ofSeconds(5), () -> {
+            roomStateStore.getRoom(game.roomId()).ifPresent(room -> {
+                if (room.activeGameId() != null) {
+                    roomStateStore.saveRoom(new RoomState(
+                            room.id(), room.roomName(), room.gameType(), room.language(),
+                            room.maxPlayers(), room.hostUserId(), null,
+                            room.createdAt(), Instant.now()
+                    ));
+                }
+            });
         });
 
         // 게임 및 연관 상태 정보 제거
