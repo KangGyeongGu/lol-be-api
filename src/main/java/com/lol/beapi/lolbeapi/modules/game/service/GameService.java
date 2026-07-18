@@ -13,6 +13,7 @@ import com.lol.beapi.lolbeapi.modules.game.event.GameEventData;
 import com.lol.beapi.lolbeapi.modules.game.repository.GameRepository;
 import com.lol.beapi.lolbeapi.modules.game.web.response.GameStateResponse;
 import com.lol.beapi.lolbeapi.modules.game.web.response.InventoryResponse;
+import com.lol.beapi.lolbeapi.modules.room.event.RoomEventPublisher;
 import com.lol.beapi.lolbeapi.modules.user.domain.User;
 import com.lol.beapi.lolbeapi.modules.user.repository.UserRepository;
 import com.lol.beapi.lolbeapi.state.game.dto.GamePlayerState;
@@ -21,7 +22,6 @@ import com.lol.beapi.lolbeapi.state.game.store.BanPickStateStore;
 import com.lol.beapi.lolbeapi.state.game.store.EffectStateStore;
 import com.lol.beapi.lolbeapi.state.game.store.GameStateStore;
 import com.lol.beapi.lolbeapi.state.game.store.ShopStateStore;
-import com.lol.beapi.lolbeapi.state.room.dto.RoomState;
 import com.lol.beapi.lolbeapi.state.room.store.RoomStateStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,6 +54,7 @@ public class GameService {
     private final GameSnapshotWriter gameSnapshotWriter;
     private final GameResultService gameResultService;
     private final GameInventoryService gameInventoryService;
+    private final RoomEventPublisher roomEventPublisher;
     private final LockManager lockManager;
 
     @Transactional
@@ -202,13 +203,9 @@ public class GameService {
         // 방의 게임 진행 중 표시 해제
         lockManager.runWithLock("room:" + game.roomId(), Duration.ofSeconds(5), () -> {
             roomStateStore.getRoom(game.roomId()).ifPresent(room -> {
-                if (room.activeGameId() != null) {
-                    roomStateStore.saveRoom(new RoomState(
-                            room.id(), room.roomName(), room.gameType(), room.language(),
-                            room.maxPlayers(), room.hostUserId(), null,
-                            room.createdAt(), Instant.now()
-                    ));
-                }
+                roomStateStore.deleteRoom(game.roomId());
+                long version = roomStateStore.incrementAndGetListVersion();
+                roomEventPublisher.roomListRemoved(game.roomId(), version, "GAME_FINISHED");
             });
         });
 
