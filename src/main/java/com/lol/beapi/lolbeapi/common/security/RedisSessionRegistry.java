@@ -39,11 +39,10 @@ public class RedisSessionRegistry extends SessionRegistry {
     public void register(String sessionId, UUID userId) {
         Long result = stringRedisTemplate.execute(
                 REGISTER_SCRIPT,
-                List.of(
-                        RedisKeyBuilder.wsUserSession(userId),
-                        RedisKeyBuilder.wsSessionUser(sessionId),
-                        sessionId,
-                        userId.toString()));
+                List.of(RedisKeyBuilder.wsUserSession(userId), RedisKeyBuilder.wsSessionUser(sessionId)),
+                sessionId,
+                userId.toString()
+        );
 
         if (result != 1L) {
             throw new BusinessException(ErrorCode.ALREADY_CONNECTED);
