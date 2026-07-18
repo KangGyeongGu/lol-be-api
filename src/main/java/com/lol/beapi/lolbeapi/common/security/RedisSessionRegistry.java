@@ -58,9 +58,9 @@ public class RedisSessionRegistry extends SessionRegistry {
 
         stringRedisTemplate.execute(
                 DEL_IF_VALUE_SCRIPT,
-                List.of(
-                        RedisKeyBuilder.wsUserSession(UUID.fromString(userId)),
-                        sessionId));
+                List.of(RedisKeyBuilder.wsUserSession(UUID.fromString(userId))),
+                sessionId
+        );
 
         return UUID.fromString(userId);
     }
