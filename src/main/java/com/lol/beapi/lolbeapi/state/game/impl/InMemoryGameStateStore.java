@@ -1,6 +1,7 @@
 package com.lol.beapi.lolbeapi.state.game.impl;
 
 import com.lol.beapi.lolbeapi.state.game.dto.GamePlayerState;
+import com.lol.beapi.lolbeapi.state.game.dto.GameSnapshot;
 import com.lol.beapi.lolbeapi.state.game.dto.GameState;
 import com.lol.beapi.lolbeapi.state.game.store.GameStateStore;
 import org.springframework.stereotype.Component;
@@ -51,6 +52,19 @@ public class InMemoryGameStateStore implements GameStateStore {
             }
         }
         return due;
+    }
+
+    @Override
+    public List<GameSnapshot> getGameSnapshots(List<UUID> gameIds) {
+        List<GameSnapshot> snapshots = new ArrayList<>();
+        for (UUID gameId : gameIds) {
+            GameState game = games.get(gameId);
+            if (game == null) continue;
+
+            snapshots.add(new GameSnapshot(game, getGamePlayers(gameId)));
+        }
+
+        return snapshots;
     }
 
     @Override

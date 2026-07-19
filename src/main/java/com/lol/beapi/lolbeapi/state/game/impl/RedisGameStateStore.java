@@ -2,11 +2,13 @@ package com.lol.beapi.lolbeapi.state.game.impl;
 
 import com.lol.beapi.lolbeapi.state.common.RedisKeyBuilder;
 import com.lol.beapi.lolbeapi.state.game.dto.GamePlayerState;
+import com.lol.beapi.lolbeapi.state.game.dto.GameSnapshot;
 import com.lol.beapi.lolbeapi.state.game.dto.GameState;
 import com.lol.beapi.lolbeapi.state.game.store.GameStateStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -70,6 +72,42 @@ public class RedisGameStateStore implements GameStateStore {
         return members.stream()
                 .map(UUID::fromString)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<GameSnapshot> getGameSnapshots(List<UUID> gameIds) {
+        if (gameIds.isEmpty()) return List.of();
+
+        List<String> gameKeys = gameIds.stream()
+                .map(RedisKeyBuilder::game)
+                .collect(Collectors.toList());
+        List<Object> games = redisTemplate.opsForValue().multiGet(gameKeys);
+
+        byte[][] playerKeys = new byte[gameIds.size()][];
+        for (int i = 0; i < gameIds.size(); i++) {
+            playerKeys[i] = redisTemplate.getStringSerializer()
+                    .serialize(RedisKeyBuilder.gamePlayers(gameIds.get(i)));
+        }
+
+        List<Object> playerValues = redisTemplate.executePipelined((RedisCallback<Object>) connection -> {
+            for (byte[] key : playerKeys) {
+                connection.hashCommands().hVals(key);
+            }
+            return null;
+        });
+
+        List<GameSnapshot> snapshots = new ArrayList<>();
+        for (int i = 0; i < gameIds.size(); i++) {
+            Object game = games != null ? games.get(i) : null;
+            if (game == null) continue;
+
+            List<GamePlayerState> players = ((List<?>) playerValues.get(i)).stream()
+                    .map(v -> (GamePlayerState) v)
+                    .collect(Collectors.toList());
+            snapshots.add(new GameSnapshot((GameState) game, players));
+        }
+
+        return snapshots;
     }
 
     @Override
