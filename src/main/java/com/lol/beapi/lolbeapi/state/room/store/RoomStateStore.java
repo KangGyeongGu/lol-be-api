@@ -6,6 +6,7 @@ import com.lol.beapi.lolbeapi.state.room.dto.RoomPlayerState;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomState;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -53,6 +54,11 @@ public interface RoomStateStore {
      * 해당 방의 모든 참가자 상태 조회
      * */
     List<RoomPlayerState> getPlayers(UUID roomId);
+
+    /**
+     * 여러 방의 활성 참가자 수 일괄 조회
+     * */
+    Map<UUID, Long> getActivePlayerCounts(List<UUID> roomIds);
 
     /**
      * 특정 참가자 상태 조회 (playerId 기반)

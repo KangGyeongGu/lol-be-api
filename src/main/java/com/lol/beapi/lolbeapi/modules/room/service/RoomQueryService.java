@@ -4,7 +4,6 @@ import com.lol.beapi.lolbeapi.modules.room.util.CursorUtils;
 import com.lol.beapi.lolbeapi.modules.room.web.response.RoomListResponse;
 import com.lol.beapi.lolbeapi.modules.room.web.response.RoomSummaryResponse;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomState;
-import com.lol.beapi.lolbeapi.state.room.store.RoomStateStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -16,15 +15,12 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class RoomQueryService {
 
-    private final RoomStateStore roomStateStore;
+    private final RoomListCache roomListCache;
 
     public RoomListResponse listRooms(String cursor, int size) {
-        List<RoomState> all = roomStateStore.getAllActiveRooms();
+        RoomListCache.Snapshot snapshot = roomListCache.get();
 
-        Stream<RoomState> sorted = all.stream()
-                .sorted(Comparator
-                        .comparing(RoomState::updatedAt).reversed()
-                        .thenComparing(RoomState::id));
+        Stream<RoomState> sorted = snapshot.sortedRooms().stream();
 
         if (cursor != null) {
             CursorUtils.Decoded decodedCursor = CursorUtils.decode(cursor);
@@ -44,14 +40,12 @@ public class RoomQueryService {
             nextCursor = CursorUtils.encode(last.updatedAt(), last.id());
         }
 
-        long currentVersion = roomStateStore.getListVersion();
         List<RoomSummaryResponse> summaries = visible.stream()
                 .map(room -> RoomSummaryResponse.from(
                         room,
-                        roomStateStore.getPlayers(room.id()).stream()
-                                .filter(player -> player.leftAt() == null).count()))
+                        snapshot.activeCounts().getOrDefault(room.id(), 0L)))
                 .toList();
 
-        return new RoomListResponse(summaries, nextCursor, currentVersion);
+        return new RoomListResponse(summaries, nextCursor, snapshot.listVersion());
     }
 }

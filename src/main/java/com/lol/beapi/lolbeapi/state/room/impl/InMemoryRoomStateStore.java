@@ -8,9 +8,7 @@ import com.lol.beapi.lolbeapi.state.room.dto.RoomState;
 import com.lol.beapi.lolbeapi.state.room.store.RoomStateStore;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
@@ -115,6 +113,18 @@ public class InMemoryRoomStateStore implements RoomStateStore {
         }
 
         return List.copyOf(players.values());
+    }
+
+    @Override
+    public Map<UUID, Long> getActivePlayerCounts(List<UUID> roomIds) {
+        Map<UUID, Long> counts = new HashMap<>();
+        for (UUID roomId : roomIds) {
+            long active = getPlayers(roomId).stream()
+                    .filter(player -> player.leftAt() == null)
+                    .count();
+            counts.put(roomId, active);
+        }
+        return counts;
     }
 
     @Override

@@ -9,6 +9,7 @@ import com.lol.beapi.lolbeapi.state.room.store.RoomStateStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -16,10 +17,7 @@ import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSeriali
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Component
@@ -164,6 +162,34 @@ public class RedisRoomStateStore implements RoomStateStore {
         return redisTemplate.opsForHash().values(RedisKeyBuilder.roomPlayers(roomId)).stream()
                 .map(v -> (RoomPlayerState) v)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public Map<UUID, Long> getActivePlayerCounts(List<UUID> roomIds) {
+        if (roomIds.isEmpty()) return Map.of();
+
+        byte[][] keys = new byte[roomIds.size()][];
+        for (int i = 0; i < roomIds.size(); i++) {
+            keys[i] = redisTemplate.getStringSerializer().serialize(RedisKeyBuilder.roomPlayers(roomIds.get(i)));
+        }
+
+        List<Object> values = redisTemplate.executePipelined((RedisCallback<Object>) connection -> {
+            for (byte[] key : keys) {
+                connection.hashCommands().hVals(key);
+            }
+            return null;
+        });
+
+        Map<UUID, Long> counts = new HashMap<>();
+        for (int i = 0; i < roomIds.size(); i++) {
+            long active = ((List<?>) values.get(i)).stream()
+                    .map(v -> (RoomPlayerState) v)
+                    .filter(player -> player.leftAt() == null)
+                    .count();
+            counts.put(roomIds.get(i), active);
+        }
+
+        return counts;
     }
 
     @Override
