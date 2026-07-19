@@ -60,7 +60,6 @@ services:
       - .env
     environment:
       INSTANCE_ID: app1
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=${HEAP_PCT:-60.0}"
       APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-false}
       APP_LOCK_DISTRIBUTED: ${APP_LOCK_DISTRIBUTED:-false}
     depends_on:
@@ -85,7 +84,6 @@ services:
       - .env
     environment:
       INSTANCE_ID: app2
-      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=${HEAP_PCT:-60.0}"
       APP_REDIS_ENABLED: ${APP_REDIS_ENABLED:-false}
       APP_LOCK_DISTRIBUTED: ${APP_LOCK_DISTRIBUTED:-false}
     depends_on:
