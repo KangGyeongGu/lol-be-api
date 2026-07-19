@@ -3,22 +3,21 @@ package com.lol.beapi.lolbeapi.modules.room.event;
 import com.lol.beapi.lolbeapi.modules.room.web.response.RoomSummaryResponse;
 
 import java.time.Instant;
+import java.util.List;
 
 public final class RoomEventData {
 
     private RoomEventData() {
     }
 
-    /**
-     * 방 생성 및 상태 변경 시 전역 방 목록 브로드캐스트
-     * */
-    public record RoomListUpsertEventData(RoomSummaryResponse room, long listVersion) {
+    public record RoomListChangedEventData(
+       List<RoomSummaryResponse> upserts,
+       List<RemovedRoom> removed,
+       long listVersion
+    ) {
     }
 
-    /**
-     * 방 삭제 시 전역 방 목록에 제거 신호 브로드캐스트
-     * */
-    public record RoomListRemovedEventData(String roomId, long listVersion, String reason) {
+    public record RemovedRoom(String roomId, String reason) {
     }
 
     /**

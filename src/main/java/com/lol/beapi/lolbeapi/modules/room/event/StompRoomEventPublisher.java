@@ -23,17 +23,16 @@ public class StompRoomEventPublisher implements RoomEventPublisher {
 
     private final EventPublisher eventPublisher;
     private final RoomStateStore roomStateStore;
+    private final RoomListEventBuffer roomListEventBuffer;
 
     @Override
     public void roomListUpsert(RoomSummaryResponse room, long listVersion) {
-        var data = new RoomListUpsertEventData(room, listVersion);
-        eventPublisher.broadcast(TOPIC_ROOM_LIST, EventType.ROOM_LIST_UPSERT, data);
+        roomListEventBuffer.upsert(room, listVersion);
     }
 
     @Override
     public void roomListRemoved(UUID roomId, long listVersion, String reason) {
-        var data = new RoomListRemovedEventData(roomId.toString(), listVersion, reason);
-        eventPublisher.broadcast(TOPIC_ROOM_LIST, EventType.ROOM_LIST_REMOVED, data);
+        roomListEventBuffer.removed(roomId, listVersion, reason);
     }
 
     @Override
