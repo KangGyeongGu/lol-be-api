@@ -17,11 +17,12 @@ usage() {
                          부하 케이스 실행. redis 기동 시 testid에 -redis 접미사
   down                   전체 정지 + 볼륨 삭제
 
-케이스 프리셋 (cpus=2 mem=2g 고정):
-  C1 정상    WS_CONNS=300   GAME_RATE=2                      RUN_DURATION=3m
-  C2 중부하  WS_CONNS=1200  GAME_RATE=12                     RUN_DURATION=3m
-  C3 고부하  WS_CONNS=2000  GAME_RATE=20                     RUN_DURATION=3m
-  C4 극한    WS_CONNS=3000  GAME_RATE=10  GAME_PEAK_RATE=60  RUN_DURATION=2m
+케이스 프리셋 = 동시 접속 유저 수 USERS (cpus=2 mem=2g 고정). PLAY_RATIO만큼 인게임, 나머지 로비 유휴.
+  C1 정상    USERS=300   RUN_DURATION=3m
+  C2 중부하  USERS=1200  RUN_DURATION=3m
+  C3 고부하  USERS=2000  RUN_DURATION=3m
+  C4 극한    USERS=3000  RUN_DURATION=2m
+  PLAY_RATIO 기본 0.5 (env로 조정)
 
 예:
   scripts/loadtest/run.sh build
@@ -53,12 +54,14 @@ case "$cmd" in
     ;;
 
   up-multi)
-    $COMPOSE up -d --wait postgres postgres-exporter app1 app2 nginx prometheus grafana loki
+    $COMPOSE up -d --wait postgres postgres-exporter app1 app2 prometheus grafana loki
+    $COMPOSE up -d --wait --force-recreate --no-deps nginx
     ;;
 
   up-multi-redis)
     APP_REDIS_ENABLED=true APP_LOCK_DISTRIBUTED=true \
-      $COMPOSE up -d --wait postgres postgres-exporter redis redis-exporter app1 app2 nginx prometheus grafana loki
+      $COMPOSE up -d --wait postgres postgres-exporter redis redis-exporter app1 app2 prometheus grafana loki
+    $COMPOSE up -d --wait --force-recreate --no-deps nginx
     ;;
 
   case)
@@ -71,12 +74,12 @@ case "$cmd" in
       *) echo "ERROR: topology는 single 또는 multi" >&2; usage; exit 1 ;;
     esac
 
-    GAME_PEAK_RATE=""
+    PLAY_RATIO="${PLAY_RATIO:-0.5}"
     case "$CASE_ID" in
-      C1) WS_CONNS=300;  GAME_RATE=2;                      RUN_DURATION=3m ;;
-      C2) WS_CONNS=1200; GAME_RATE=12;                     RUN_DURATION=3m ;;
-      C3) WS_CONNS=2000; GAME_RATE=20;                     RUN_DURATION=3m ;;
-      C4) WS_CONNS=3000; GAME_RATE=10; GAME_PEAK_RATE=60;  RUN_DURATION=2m ;;
+      C1) USERS=300;  RUN_DURATION=3m ;;
+      C2) USERS=1200; RUN_DURATION=3m ;;
+      C3) USERS=2000; RUN_DURATION=3m ;;
+      C4) USERS=3000; RUN_DURATION=2m ;;
       *) echo "ERROR: case는 C1 C2 C3 C4 중 하나" >&2; usage; exit 1 ;;
     esac
 
@@ -88,15 +91,14 @@ case "$cmd" in
     RUN_DIR="scripts/loadtest/.data/runs/$TESTID"
     mkdir -p "$RUN_DIR"
 
-    echo ">> $CASE_ID / $STAGE : WS_CONNS=$WS_CONNS GAME_RATE=$GAME_RATE GAME_PEAK_RATE=${GAME_PEAK_RATE:-none} RUN_DURATION=$RUN_DURATION testid=$TESTID"
+    echo ">> $CASE_ID / $STAGE : USERS=$USERS PLAY_RATIO=$PLAY_RATIO RUN_DURATION=$RUN_DURATION testid=$TESTID"
 
     $COMPOSE --profile tools run --rm \
       -e TARGET="$TARGET" \
       -e WS_TARGET="$WS_TARGET" \
       -e USER_COUNT="$USER_COUNT" \
-      -e WS_CONNS="$WS_CONNS" \
-      -e GAME_RATE="$GAME_RATE" \
-      -e GAME_PEAK_RATE="$GAME_PEAK_RATE" \
+      -e USERS="$USERS" \
+      -e PLAY_RATIO="$PLAY_RATIO" \
       -e RUN_DURATION="$RUN_DURATION" \
       -e TESTID="$TESTID" \
       k6 run -o experimental-prometheus-rw --tag testid="$TESTID" \

@@ -2,21 +2,23 @@ import http from 'k6/http';
 import ws from 'k6/ws';
 import crypto from 'k6/crypto';
 import encoding from 'k6/encoding';
-import { check, sleep } from 'k6';
 import { Counter, Rate } from 'k6/metrics';
-import exec from 'k6/execution';
 
 const TARGET = __ENV.TARGET || 'http://app1:8080';
 const WS_TARGET = __ENV.WS_TARGET || 'ws://app1:8080/ws';
 const SECRET = __ENV.JWT_SECRET_KEY || 'loadtest-secret-key-which-is-long-enough-0123456789';
-const USER_COUNT = parseInt(__ENV.USER_COUNT || '5000', 10);
-const WS_CONNS = parseInt(__ENV.WS_CONNS || '500', 10);
-const GAME_RATE = parseInt(__ENV.GAME_RATE || '1', 10);
-const GAME_PEAK_RATE = __ENV.GAME_PEAK_RATE ? parseInt(__ENV.GAME_PEAK_RATE, 10) : 0;
-const RUN_DURATION = __ENV.RUN_DURATION || '5m';
-const PLAY_WINDOW_S = parseInt(__ENV.PLAY_WINDOW_S || '25', 10);
+const USER_COUNT = parseInt(__ENV.USER_COUNT || '30000', 10);
+const USERS = parseInt(__ENV.USERS || '300', 10);
+const PLAY_RATIO = parseFloat(__ENV.PLAY_RATIO || '0.5');
+const RUN_DURATION = __ENV.RUN_DURATION || '3m';
+const GAME_SIZE = parseInt(__ENV.GAME_SIZE || '6', 10);
+const START_WAIT_MS = parseInt(__ENV.START_WAIT_MS || '15000', 10);
+const STAGGER_SLOTS = parseInt(__ENV.STAGGER_SLOTS || '45', 10);
+
+const NUL = String.fromCharCode(0);
 
 const wsConnected = new Counter('ws_connected');
+const lobbyBroadcasts = new Counter('lobby_broadcasts');
 const roomCreated = new Rate('room_created');
 const joinOk = new Rate('join_ok');
 const gameStarted = new Rate('game_started');
@@ -35,309 +37,257 @@ function record(r) {
   else actBizReject.add(1);
 }
 
-function b64url(input) {
-  return encoding.b64encode(input, 'std').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function b64url(s) {
+  return encoding.b64encode(s, 'std').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-
 function uuidForIndex(i) {
-  const padded = String(i).padStart(12, '0');
-  return '00000000-0000-4000-8000-' + padded;
+  return '00000000-0000-4000-8000-' + String(i).padStart(12, '0');
 }
-
-function token(sub) {
+function tokenForIndex(i) {
   const header = b64url('{"alg":"HS256","typ":"JWT"}');
   const now = Math.floor(Date.now() / 1000);
-  const payload = b64url(JSON.stringify({ sub: sub, iat: now, exp: now + 3600 }));
-  const signingInput = header + '.' + payload;
-  const sig = crypto.hmac('sha256', SECRET, signingInput, 'base64rawurl');
-  return signingInput + '.' + sig;
+  const payload = b64url(JSON.stringify({ sub: uuidForIndex(i), iat: now, exp: now + 7200 }));
+  const si = header + '.' + payload;
+  return si + '.' + crypto.hmac('sha256', SECRET, si, 'base64rawurl');
+}
+function randInt(lo, hi) { return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+function authHeaders(jwt) { return { headers: { Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' } }; }
+function parseDurationMs(d) {
+  const m = String(d).match(/^(\d+)([smh])$/);
+  if (!m) return 180000;
+  const n = parseInt(m[1], 10);
+  return m[2] === 's' ? n * 1000 : m[2] === 'm' ? n * 60000 : n * 3600000;
 }
 
-function tokenForIndex(i) {
-  return token(uuidForIndex(i));
+function stompConnect(socket, jwt) {
+  socket.send('CONNECT\naccept-version:1.2\nheart-beat:10000,10000\nAuthorization:Bearer ' + jwt + '\n\n' + NUL);
 }
-
-function randInt(lo, hi) {
-  return lo + Math.floor(Math.random() * (hi - lo + 1));
+function subscribe(socket, id, dest) {
+  socket.send('SUBSCRIBE\nid:' + id + '\ndestination:' + dest + '\n\n' + NUL);
 }
-
-function weightedP() {
-  const r = Math.random() * 100;
-  if (r < 15) return 2;
-  if (r < 35) return 3;
-  if (r < 65) return 4;
-  if (r < 85) return 5;
-  return 6;
+function unsubscribe(socket, id) {
+  socket.send('UNSUBSCRIBE\nid:' + id + '\n\n' + NUL);
 }
-
-function blockIndices(count) {
-  const MAX_BLOCK = 6;
-  const base = (exec.scenario.iterationInTest * MAX_BLOCK) % USER_COUNT;
-  const out = [];
-  for (let k = 0; k < count; k++) out.push(((base + k) % USER_COUNT) + 1);
-  return out;
-}
-
-function authHeaders(jwt) {
-  return { headers: { Authorization: 'Bearer ' + jwt, 'Content-Type': 'application/json' } };
-}
-
-function jitterSleep(base) {
-  sleep(base + Math.random() * base);
-}
-
-function buildGameStages() {
-  const stages = [
-    { target: GAME_RATE, duration: '30s' },
-  ];
-  if (GAME_PEAK_RATE > 0) {
-    stages.push({ target: GAME_RATE, duration: '60s' });
-    stages.push({ target: GAME_PEAK_RATE, duration: '60s' });
-    stages.push({ target: GAME_PEAK_RATE, duration: RUN_DURATION });
-  } else {
-    stages.push({ target: GAME_RATE, duration: RUN_DURATION });
+function parseFrame(m) {
+  const sep = m.indexOf('\n\n');
+  if (sep < 0) return null;
+  const lines = m.slice(0, sep).split('\n');
+  const headers = {};
+  for (let i = 1; i < lines.length; i++) {
+    const c = lines[i].indexOf(':');
+    if (c > 0) headers[lines[i].slice(0, c)] = lines[i].slice(c + 1);
   }
-  return stages;
+  return { command: lines[0], dest: headers.destination, body: m.slice(sep + 2).replace(/ $/, '') };
 }
 
 export const options = {
   setupTimeout: '120s',
   scenarios: {
-    ws_idle: {
-      executor: 'constant-vus',
-      exec: 'wsIdle',
-      vus: WS_CONNS,
-      duration: RUN_DURATION,
-    },
-    games: {
-      executor: 'ramping-arrival-rate',
-      exec: 'games',
-      startRate: 0,
-      timeUnit: '1s',
-      preAllocatedVUs: 200,
-      maxVUs: 2000,
-      stages: buildGameStages(),
+    users: {
+      executor: 'ramping-vus',
+      exec: 'user',
+      startVUs: 0,
+      stages: [
+        { target: USERS, duration: '30s' },
+        { target: USERS, duration: RUN_DURATION },
+        { target: 0, duration: '10s' },
+      ],
+      gracefulRampDown: '10s',
     },
   },
-  thresholds: {
-    join_ok: ['rate>=0'],
-    ingame_action_ok: ['rate>=0'],
-  },
+  thresholds: { join_ok: ['rate>=0'], ingame_action_ok: ['rate>=0'] },
 };
 
 export function setup() {
-  const jwt = tokenForIndex(1);
-  const h = authHeaders(jwt);
-
+  const h = authHeaders(tokenForIndex(1));
   const algos = [];
-  const algoRes = http.get(`${TARGET}/api/v1/catalog/algorithms`, h);
+  let item = null, spell = null;
   try {
-    const items = JSON.parse(algoRes.body).data.algorithms || [];
+    const items = JSON.parse(http.get(`${TARGET}/api/v1/catalog/algorithms`, h).body).data.algorithms || [];
     for (const it of items) algos.push(it.algorithmId);
   } catch (e) {}
-
-  let item = null;
-  const itemRes = http.get(`${TARGET}/api/v1/catalog/items`, h);
   try {
-    const items = JSON.parse(itemRes.body).data.items || [];
-    const usable = items.filter((x) => x.durationSec > 0).sort((a, b) => a.price - b.price);
-    if (usable.length > 0) item = usable[0].itemId;
-    else if (items.length > 0) item = items.slice().sort((a, b) => a.price - b.price)[0].itemId;
+    const items = (JSON.parse(http.get(`${TARGET}/api/v1/catalog/items`, h).body).data.items || [])
+      .filter((x) => x.durationSec > 0).sort((a, b) => a.price - b.price);
+    if (items.length > 0) item = items[0].itemId;
   } catch (e) {}
-
-  let spell = null;
-  const spellRes = http.get(`${TARGET}/api/v1/catalog/spells`, h);
   try {
-    const spells = JSON.parse(spellRes.body).data.spells || [];
-    const sorted = spells.slice().sort((a, b) => a.price - b.price);
-    if (sorted.length > 0) spell = sorted[0].spellId;
+    const spells = (JSON.parse(http.get(`${TARGET}/api/v1/catalog/spells`, h).body).data.spells || [])
+      .sort((a, b) => a.price - b.price);
+    if (spells.length > 0) spell = spells[0].spellId;
   } catch (e) {}
-
   return { algos, item, spell };
 }
 
-export function wsIdle() {
-  const idx = randInt(1, USER_COUNT);
-  const jwt = tokenForIndex(idx);
-  const durationMs = parseDurationMs(RUN_DURATION);
+export function user(data) {
+  const uidx = ((__VU - 1) % USER_COUNT) + 1;
+  const jwt = tokenForIndex(uidx);
+  const h = authHeaders(jwt);
+  const durationMs = parseDurationMs(RUN_DURATION) + 60000;
+  const endAt = Date.now() + durationMs;
+
+  const idleCount = Math.round(USERS * (1 - PLAY_RATIO));
+  const totalPlayers = USERS - idleCount;
+  const isIdle = __VU <= idleCount;
+  const pIndex = __VU - idleCount - 1;
+  const groupId = isIdle ? -1 : Math.floor(pIndex / GAME_SIZE);
+  const isHost = !isIdle && pIndex % GAME_SIZE === 0;
+  const groupExpected = isIdle ? 0 : Math.min(GAME_SIZE, totalPlayers - groupId * GAME_SIZE);
+  const isPlayer = !isIdle && groupExpected >= 2;
+  const roomName = 'g' + groupId;
+  const startDelayMs = isPlayer ? (groupId % STAGGER_SLOTS) * 1000 + (isHost ? 0 : 1500) : 0;
+  const discoverSize = Math.min(Math.ceil(totalPlayers / GAME_SIZE) + 20, 500);
 
   ws.connect(WS_TARGET, {}, function (socket) {
+    const ctx = { phase: isHost ? 'create' : 'seek', roomId: null, gameId: null, roomAt: 0, joined: 0, startTries: 0, actedStage: '', boughtItem: false, boughtSpell: false, nextActAt: 0, endAt };
+    let gameSubscribed = false;
+
+    function subGame(gid) {
+      if (gameSubscribed) return;
+      gameSubscribed = true;
+      subscribe(socket, 'game', '/topic/games/' + gid);
+      subscribe(socket, 'gamestate', '/topic/games/' + gid + '/state');
+    }
+    function enterRoom(rid) {
+      ctx.roomId = rid; ctx.roomAt = Date.now();
+      subscribe(socket, 'rlobby', '/topic/rooms/' + rid + '/lobby');
+      http.post(`${TARGET}/api/v1/rooms/${rid}/ready?ready=true`, null, h);
+    }
+    function resetCycle() {
+      if (ctx.roomId) http.post(`${TARGET}/api/v1/rooms/${ctx.roomId}/leave`, null, h);
+      unsubscribe(socket, 'rlobby'); unsubscribe(socket, 'game'); unsubscribe(socket, 'gamestate');
+      ctx.roomId = null; ctx.gameId = null; ctx.joined = 0; ctx.startTries = 0; ctx.actedStage = ''; ctx.boughtItem = false; ctx.boughtSpell = false; gameSubscribed = false;
+      ctx.phase = isHost ? 'create' : 'seek';
+      ctx.nextActAt = Date.now() + randInt(3000, 6000);
+    }
+
     socket.on('open', function () {
       wsConnected.add(1);
-      const connectFrame =
-        'CONNECT\naccept-version:1.2\nheart-beat:10000,10000\n' +
-        'Authorization:Bearer ' + jwt + '\n\n\u0000';
-      socket.send(connectFrame);
-      const subFrame = 'SUBSCRIBE\nid:sub-0\ndestination:/topic/rooms/list\n\n\u0000';
-      socket.send(subFrame);
+      stompConnect(socket, jwt);
     });
 
-    socket.on('message', function (msg) {
-      if (msg === '\n') socket.send('\n');
-    });
-
-    socket.setInterval(function () {
-      socket.send('\n');
-    }, 10000);
-
-    socket.setTimeout(function () {
-      socket.close();
-    }, durationMs);
-  });
-}
-
-function parseDurationMs(d) {
-  const m = String(d).match(/^(\d+)([smh])$/);
-  if (!m) return 300000;
-  const n = parseInt(m[1], 10);
-  if (m[2] === 's') return n * 1000;
-  if (m[2] === 'm') return n * 60000;
-  return n * 3600000;
-}
-
-export function games(data) {
-  const P = weightedP();
-  const idxs = blockIndices(P);
-  const tokens = idxs.map((i) => tokenForIndex(i));
-  const userIds = idxs.map((i) => uuidForIndex(i));
-  const ranked = Math.random() < 0.7;
-  const gameType = ranked ? 'RANKED' : 'NORMAL';
-
-  const roomName = `g${__VU}_${__ITER}`.slice(0, 30);
-  const createRes = http.post(
-    `${TARGET}/api/v1/rooms`,
-    JSON.stringify({ roomName, gameType, language: 'JAVA', maxPlayers: P }),
-    authHeaders(tokens[0])
-  );
-  const createdOk = createRes.status === 200 || createRes.status === 201;
-  roomCreated.add(createdOk);
-  check(createRes, { 'room created': () => createdOk });
-  if (!createdOk) return;
-
-  let roomId;
-  try { roomId = JSON.parse(createRes.body).data.roomId; } catch (e) { return; }
-  if (!roomId) return;
-
-  for (let p = 1; p < P; p++) {
-    const jr = http.post(`${TARGET}/api/v1/rooms/${roomId}/join`, null, authHeaders(tokens[p]));
-    joinOk.add(jr.status === 200); record(jr);
-  }
-
-  for (let p = 0; p < P; p++) {
-    http.post(`${TARGET}/api/v1/rooms/${roomId}/ready?ready=true`, null, authHeaders(tokens[p]));
-  }
-
-  const startRes = http.post(`${TARGET}/api/v1/rooms/${roomId}/start`, null, authHeaders(tokens[0]));
-  const started = startRes.status === 200;
-  gameStarted.add(started);
-  if (!started) return;
-
-  let gameId;
-  try { gameId = JSON.parse(startRes.body).data; } catch (e) { return; }
-  if (!gameId) return;
-
-  if (ranked) {
-    if (waitStage(gameId, tokens[0], 'BAN', 15)) {
-      for (let p = 0; p < tokens.length; p++) {
-        const [banAlgo] = pickTwoAlgos(data.algos);
-        if (banAlgo != null) {
-          const r = http.post(`${TARGET}/api/v1/games/${gameId}/ban`,
-            JSON.stringify({ algorithmId: banAlgo }), authHeaders(tokens[p]));
-          ingameActionOk.add(r.status === 200); record(r);
-        }
-      }
-    }
-    if (waitStage(gameId, tokens[0], 'PICK', 15)) {
-      for (let p = 0; p < tokens.length; p++) {
-        const [, pickAlgo] = pickTwoAlgos(data.algos);
-        if (pickAlgo != null) {
-          const r = http.post(`${TARGET}/api/v1/games/${gameId}/pick`,
-            JSON.stringify({ algorithmId: pickAlgo }), authHeaders(tokens[p]));
-          ingameActionOk.add(r.status === 200); record(r);
-        }
-      }
-    }
-    if (waitStage(gameId, tokens[0], 'SHOP', 15)) {
-      const body = { items: [], spells: [] };
-      if (data.item != null) body.items.push({ itemId: data.item, quantity: 5 });
-      if (data.spell != null) body.spells.push({ spellId: data.spell, quantity: 2 });
-      if (body.items.length > 0 || body.spells.length > 0) {
-        for (let p = 0; p < tokens.length; p++) {
-          const r = http.post(`${TARGET}/api/v1/games/${gameId}/shop/purchase`,
-            JSON.stringify(body), authHeaders(tokens[p]));
-          ingameActionOk.add(r.status === 200); record(r);
-        }
-      }
-    }
-    if (waitStage(gameId, tokens[0], 'PLAY', 20)) {
-      runPlayWindow(gameId, tokens, userIds, data);
-    }
-  }
-}
-
-function pickTwoAlgos(algos) {
-  if (!algos || algos.length === 0) return [null, null];
-  if (algos.length === 1) return [algos[0], algos[0]];
-  const a = randInt(0, algos.length - 1);
-  let b = randInt(0, algos.length - 1);
-  while (b === a) b = randInt(0, algos.length - 1);
-  return [algos[a], algos[b]];
-}
-
-function waitStage(gameId, jwt, target, timeoutS) {
-  for (let i = 0; i < timeoutS; i++) {
-    const r = http.get(`${TARGET}/api/v1/games/${gameId}`, authHeaders(jwt));
-    if (r.status !== 200) return false;
-    let st;
-    try { st = JSON.parse(r.body).data.stage; } catch (e) { return false; }
-    if (st === target) return true;
-    if (st === 'FINISHED') return false;
-    sleep(1);
-  }
-  return false;
-}
-
-function runPlayWindow(gameId, tokens, userIds, data) {
-  let playerIds = [];
-  const gsRes = http.get(`${TARGET}/api/v1/games/${gameId}`, authHeaders(tokens[0]));
-  try { playerIds = (JSON.parse(gsRes.body).data.players || []).map((x) => x.playerId).filter(Boolean); } catch (e) {}
-
-  const calls = randInt(2, 3);
-  for (let c = 0; c < calls; c++) {
-    jitterSleep(0.6);
-    for (let p = 0; p < tokens.length; p++) {
-      if (Math.random() < 0.5 && data.item != null && playerIds.length > 0) {
-        const targetPid = playerIds[randInt(0, playerIds.length - 1)];
-        const r = http.post(
-          `${TARGET}/api/v1/games/${gameId}/use-item`,
-          JSON.stringify({ itemId: data.item, targetPlayerId: targetPid }),
-          authHeaders(tokens[p])
-        );
-        ingameActionOk.add(r.status === 200); record(r);
-      } else if (data.spell != null) {
-        const r = http.post(
-          `${TARGET}/api/v1/games/${gameId}/use-spell`,
-          JSON.stringify({ spellId: data.spell }),
-          authHeaders(tokens[p])
-        );
-        ingameActionOk.add(r.status === 200); record(r);
-      }
-    }
-  }
-
-  const holdMs = Math.max(4000, PLAY_WINDOW_S * 1000 - calls * 1200);
-  ws.connect(WS_TARGET, {}, function (socket) {
-    socket.on('open', function () {
-      socket.send(
-        'CONNECT\naccept-version:1.2\nheart-beat:10000,10000\n' +
-        'Authorization:Bearer ' + tokens[0] + '\n\n\u0000');
-      socket.send('SUBSCRIBE\nid:g\ndestination:/topic/games/' + gameId + '\n\n\u0000');
-      socket.send('SUBSCRIBE\nid:gs\ndestination:/topic/games/' + gameId + '/state\n\n\u0000');
-    });
     socket.on('message', function (m) {
-      if (m === '\n') socket.send('\n'); else gameBroadcasts.add(1);
+      if (m === '\n') { socket.send('\n'); return; }
+      const f = parseFrame(m);
+      if (!f) return;
+      if (f.command === 'CONNECTED') {
+        if (isIdle) subscribe(socket, 'lobby', '/topic/rooms/list');
+        if (isPlayer) {
+          ctx.nextActAt = Date.now() + startDelayMs;
+          socket.setInterval(function () { tick(); }, 1000);
+        }
+        return;
+      }
+      if (f.command !== 'MESSAGE' || !f.dest) return;
+      if (f.dest === '/topic/rooms/list') { lobbyBroadcasts.add(1); return; }
+      if (f.dest.indexOf('/topic/games/') === 0) { gameBroadcasts.add(1); return; }
+      if (!ctx.roomId || f.dest !== '/topic/rooms/' + ctx.roomId + '/lobby') return;
+      let env;
+      try { env = JSON.parse(f.body); } catch (e) { return; }
+      if (env.type === 'ROOM_PLAYER_JOINED' && isHost && ctx.phase === 'hosting') { ctx.joined++; return; }
+      if (env.type === 'ROOM_GAME_STARTED' && env.data && env.data.gameId && ctx.phase === 'waiting_start') {
+        ctx.gameId = env.data.gameId; ctx.phase = 'ingame'; subGame(ctx.gameId);
+      }
     });
+
     socket.setInterval(function () { socket.send('\n'); }, 10000);
-    socket.setTimeout(function () { socket.close(); }, holdMs);
+    socket.setTimeout(function () { socket.close(); }, durationMs);
+
+    function tick() {
+      const now = Date.now();
+      if (now > ctx.endAt - 8000) return;
+      if (now < ctx.nextActAt) return;
+      if (ctx.phase === 'create') hostCreate(now);
+      else if (ctx.phase === 'hosting') hostStart(now);
+      else if (ctx.phase === 'seek') joinerSeek(now);
+      else if (ctx.phase === 'waiting_start') { if (now - ctx.roomAt > 25000) resetCycle(); }
+      else if (ctx.phase === 'ingame') ingameAct();
+    }
+
+    function hostCreate(now) {
+      const cr = http.post(`${TARGET}/api/v1/rooms`,
+        JSON.stringify({ roomName: roomName, gameType: 'RANKED', language: 'JAVA', maxPlayers: GAME_SIZE }), h);
+      roomCreated.add(cr.status === 200 || cr.status === 201); record(cr);
+      let rid = null;
+      try { rid = JSON.parse(cr.body).data.roomId; } catch (e) {}
+      if (rid) {
+        enterRoom(rid); ctx.joined = 1; ctx.startTries = 0; ctx.phase = 'hosting';
+      } else {
+        ctx.nextActAt = now + randInt(2000, 4000);
+      }
+    }
+
+    function hostStart(now) {
+      if (ctx.joined < groupExpected && now - ctx.roomAt < START_WAIT_MS) return;
+      const sr = http.post(`${TARGET}/api/v1/rooms/${ctx.roomId}/start`, null, h);
+      ctx.startTries++;
+      if (sr.status === 200) {
+        gameStarted.add(true);
+        let gid = null;
+        try { gid = JSON.parse(sr.body).data; } catch (e) {}
+        if (gid) { ctx.gameId = gid; ctx.phase = 'ingame'; subGame(gid); } else resetCycle();
+      } else if (ctx.startTries >= 6) {
+        gameStarted.add(false); resetCycle();
+      } else {
+        ctx.nextActAt = now + 1000;
+      }
+    }
+
+    function joinerSeek(now) {
+      const lr = http.get(`${TARGET}/api/v1/rooms?size=${discoverSize}`, h);
+      let rooms = [];
+      try { rooms = JSON.parse(lr.body).data.rooms || []; } catch (e) {}
+      let target = null;
+      for (let i = 0; i < rooms.length; i++) {
+        const r = rooms[i];
+        if (r.roomName === roomName && r.joinable && r.currentPlayers < r.maxPlayers) { target = r; break; }
+      }
+      if (!target) { ctx.nextActAt = now + randInt(1500, 2500); return; }
+      const jr = http.post(`${TARGET}/api/v1/rooms/${target.roomId}/join`, null, h);
+      joinOk.add(jr.status === 200); record(jr);
+      if (jr.status === 200) {
+        enterRoom(target.roomId); ctx.phase = 'waiting_start';
+      } else {
+        ctx.nextActAt = now + randInt(2000, 4000);
+      }
+    }
+
+    function ingameAct() {
+      const gr = http.get(`${TARGET}/api/v1/games/${ctx.gameId}`, h);
+      if (gr.status !== 200) { resetCycle(); return; }
+      let stage = '', players = [], remainingMs = 0;
+      try {
+        const d = JSON.parse(gr.body).data;
+        stage = d.stage; remainingMs = d.remainingMs || 0;
+        players = (d.players || []).map((x) => x.playerId).filter(Boolean);
+      } catch (e) {}
+      if (stage === 'FINISHED') { resetCycle(); return; }
+      if (stage === ctx.actedStage) return;
+      if (remainingMs > 0 && remainingMs < 2500) return;
+      ctx.actedStage = stage;
+      if (stage === 'BAN' && data.algos.length > 0) {
+        const r = http.post(`${TARGET}/api/v1/games/${ctx.gameId}/ban`, JSON.stringify({ algorithmId: data.algos[randInt(0, data.algos.length - 1)] }), h);
+        ingameActionOk.add(r.status === 200); record(r);
+      } else if (stage === 'PICK' && data.algos.length > 0) {
+        const r = http.post(`${TARGET}/api/v1/games/${ctx.gameId}/pick`, JSON.stringify({ algorithmId: data.algos[randInt(0, data.algos.length - 1)] }), h);
+        ingameActionOk.add(r.status === 200); record(r);
+      } else if (stage === 'SHOP') {
+        const body = { items: [], spells: [] };
+        if (data.item) body.items.push({ itemId: data.item, quantity: 5 });
+        if (data.spell) body.spells.push({ spellId: data.spell, quantity: 2 });
+        const r = http.post(`${TARGET}/api/v1/games/${ctx.gameId}/shop/purchase`, JSON.stringify(body), h);
+        ingameActionOk.add(r.status === 200); record(r);
+        if (r.status === 200) { ctx.boughtItem = !!data.item; ctx.boughtSpell = !!data.spell; }
+      } else if (stage === 'PLAY') {
+        if (ctx.boughtItem && players.length > 1) {
+          const r = http.post(`${TARGET}/api/v1/games/${ctx.gameId}/use-item`, JSON.stringify({ itemId: data.item, targetPlayerId: players[randInt(0, players.length - 1)] }), h);
+          ingameActionOk.add(r.status === 200); record(r);
+        }
+        if (ctx.boughtSpell) {
+          const r = http.post(`${TARGET}/api/v1/games/${ctx.gameId}/use-spell`, JSON.stringify({ spellId: data.spell }), h);
+          ingameActionOk.add(r.status === 200); record(r);
+        }
+      }
+    }
   });
 }
