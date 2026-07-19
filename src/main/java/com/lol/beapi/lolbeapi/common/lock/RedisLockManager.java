@@ -37,7 +37,7 @@ public class RedisLockManager implements LockManager {
         long deadline = System.nanoTime() + ACQUIRE_TIMEOUT.toNanos();
         boolean acquired = false;
         while (System.nanoTime() < deadline) {
-            if (!acquire(fullKey, token, ttl)) {
+            if (acquire(fullKey, token, ttl)) {
                 acquired = true;
                 break;
             }
