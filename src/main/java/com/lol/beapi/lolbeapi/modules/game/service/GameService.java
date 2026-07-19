@@ -17,6 +17,7 @@ import com.lol.beapi.lolbeapi.modules.room.event.RoomEventPublisher;
 import com.lol.beapi.lolbeapi.modules.user.domain.User;
 import com.lol.beapi.lolbeapi.modules.user.repository.UserRepository;
 import com.lol.beapi.lolbeapi.state.game.dto.GamePlayerState;
+import com.lol.beapi.lolbeapi.state.game.dto.GameSnapshot;
 import com.lol.beapi.lolbeapi.state.game.dto.GameState;
 import com.lol.beapi.lolbeapi.state.game.store.BanPickStateStore;
 import com.lol.beapi.lolbeapi.state.game.store.EffectStateStore;
@@ -56,6 +57,7 @@ public class GameService {
     private final GameInventoryService gameInventoryService;
     private final RoomEventPublisher roomEventPublisher;
     private final LockManager lockManager;
+    private final GameStateCache gameStateCache;
 
     @Transactional
     public GameState createGame(UUID gameId, UUID roomId, GameType gameType, List<GameParticipant> participants, List<Integer> scoresBefore) {
@@ -136,13 +138,16 @@ public class GameService {
      * */
     @Transactional(readOnly = true)
     public GameStateResponse getGameState(UUID gameId, UUID userId) {
-        GameState game = gameStateStore.getGame(gameId)
+        GameSnapshot snapshot = gameStateCache.get(gameId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.GAME_NOT_FOUND));
 
-        gameStateStore.getGamePlayer(gameId, userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOT_GAME_PARTICIPANT));
+        boolean participant = snapshot.players().stream()
+                        .anyMatch(p -> p.userId().equals(userId));
 
-        return toResponse(game);
+        if (!participant) {
+            throw new BusinessException(ErrorCode.NOT_GAME_PARTICIPANT);
+        }
+        return toResponse(snapshot);
     }
 
     /**
@@ -150,7 +155,7 @@ public class GameService {
      * */
     @Transactional(readOnly = true)
     public GameStateResponse getPublicState(UUID gameId) {
-        return gameStateStore.getGame(gameId)
+        return gameStateCache.get(gameId)
                 .map(this::toResponse)
                 .orElse(null);
     }
@@ -211,6 +216,7 @@ public class GameService {
 
         // 게임 및 연관 상태 정보 제거
         gameStateStore.deleteGame(gameId);
+        gameStateCache.evict(gameId);
         shopStateStore.clear(gameId);
         banPickStateStore.clear(gameId);
         effectStateStore.clear(gameId);
@@ -247,9 +253,9 @@ public class GameService {
         return durationSeconds > 0 ? startedAt.plusSeconds(durationSeconds) : null;
     }
 
-    private GameStateResponse toResponse(GameState game) {
+    private GameStateResponse toResponse(GameSnapshot snapshot) {
         return GameStateResponse.of(
-                game, gameStateStore.getGamePlayers(game.id()), 0, InventoryResponse.empty()
+                snapshot.game(), snapshot.players(), 0, InventoryResponse.empty()
         );
     }
 
