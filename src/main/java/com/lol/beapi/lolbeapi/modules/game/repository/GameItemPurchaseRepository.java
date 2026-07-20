@@ -19,7 +19,7 @@ public interface GameItemPurchaseRepository extends JpaRepository<GameItemPurcha
             WHERE p.gameId = :gameId AND p.userId = :userId
             """)
     int sumTotalPriceByGameIdAndUserId(@Param("gameId") UUID gameId,
-                                       @Param("userId") UUID userID);
+                                       @Param("userId") UUID userId);
 
 
     /**

@@ -9,7 +9,6 @@ import com.lol.beapi.lolbeapi.modules.catalog.repository.SpellRepository;
 import com.lol.beapi.lolbeapi.modules.game.config.GameProperties;
 import com.lol.beapi.lolbeapi.modules.game.domain.GameStage;
 import com.lol.beapi.lolbeapi.modules.game.domain.GameType;
-import com.lol.beapi.lolbeapi.modules.game.event.GameEventData;
 import com.lol.beapi.lolbeapi.modules.game.event.GameEventPublisher;
 import com.lol.beapi.lolbeapi.modules.game.web.request.ShopPurchaseItem;
 import com.lol.beapi.lolbeapi.modules.game.web.request.ShopPurchaseRequest;
@@ -120,7 +119,7 @@ public class GameShopService {
                     .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_FAILED, "존재하지 않는 스펠: spellId=" + spellId));
 
             if (!spell.isActive()) {
-                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "사용 불가능한 스펠: itemId=" + spellId);
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED, "사용 불가능한 스펠: spellId=" + spellId);
             }
 
             int spellCost = spell.getPrice() * spellReq.quantity();

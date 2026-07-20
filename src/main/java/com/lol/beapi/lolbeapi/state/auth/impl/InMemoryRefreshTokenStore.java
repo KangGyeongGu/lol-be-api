@@ -10,7 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
-public class InMemeoryRefreshTokenStore implements RefreshTokenStore {
+public class InMemoryRefreshTokenStore implements RefreshTokenStore {
 
     private final ConcurrentHashMap<String, RefreshTokenState> store = new ConcurrentHashMap<>();
 

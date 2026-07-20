@@ -4,7 +4,6 @@ import com.lol.beapi.lolbeapi.state.game.dto.ActiveEffectState;
 import com.lol.beapi.lolbeapi.state.game.dto.EffectKind;
 import com.lol.beapi.lolbeapi.state.game.store.EffectStateStore;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.CoWebFilterChain;
 
 import java.time.Duration;
 import java.time.Instant;

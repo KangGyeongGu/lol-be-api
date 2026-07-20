@@ -335,7 +335,7 @@ public class RoomService {
                     .toList();
             gameService.createGame(gameId, roomId, gameType, participants, null);
 
-            String pageRoute = (ranked ? "/game/ranked/" : "/game/normal") + gameId;
+            String pageRoute = (ranked ? "/game/ranked/" : "/game/normal/") + gameId;
             roomEventPublisher.roomGameStarted(
                     roomId, gameId, room.gameType(),
                     pageRoute, now, null, 0L);

@@ -111,7 +111,7 @@ public class GameStageScheduler {
 
         List<GameBanRecord> bans = banPickStateStore.getBans(gameId);
         if (bans.isEmpty()) {
-            log.info("No bans submitted, skipping GAME_BAN_RINALIZED event: gameId={}", gameId);
+            log.info("No bans submitted, skipping GAME_BAN_FINALIZED event: gameId={}", gameId);
             return;
         }
 
