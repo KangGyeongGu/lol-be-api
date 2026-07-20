@@ -1,6 +1,5 @@
 package com.lol.beapi.lolbeapi.state.room.impl;
 
-import com.lol.beapi.lolbeapi.common.exception.BusinessException;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomHostHistoryRecord;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomKickRecord;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomPlayerState;
