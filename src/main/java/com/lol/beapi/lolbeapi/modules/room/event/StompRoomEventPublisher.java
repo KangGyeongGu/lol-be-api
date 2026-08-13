@@ -3,7 +3,7 @@ package com.lol.beapi.lolbeapi.modules.room.event;
 import com.lol.beapi.lolbeapi.common.event.EventPublisher;
 import com.lol.beapi.lolbeapi.common.event.EventType;
 import com.lol.beapi.lolbeapi.modules.room.domain.ParticipantStatus;
-import com.lol.beapi.lolbeapi.modules.room.web.response.RoomSummaryResponse;
+import com.lol.beapi.lolbeapi.state.room.index.RoomListChangeIndex;
 import com.lol.beapi.lolbeapi.state.room.store.RoomStateStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -17,22 +17,21 @@ import static com.lol.beapi.lolbeapi.modules.room.event.RoomEventData.*;
 @RequiredArgsConstructor
 public class StompRoomEventPublisher implements RoomEventPublisher {
 
-    private static final String TOPIC_ROOM_LIST = "/topic/rooms/list";
     private static final String TOPIC_ROOM_ROBBY = "/topic/rooms/%s/lobby";
     private static final String QUEUE_ROOMS = "/queue/rooms";
 
     private final EventPublisher eventPublisher;
     private final RoomStateStore roomStateStore;
-    private final RoomListEventBuffer roomListEventBuffer;
+    private final RoomListChangeIndex roomListChangeIndex;
 
     @Override
-    public void roomListUpsert(RoomSummaryResponse room, long listVersion) {
-        roomListEventBuffer.upsert(room, listVersion);
+    public void roomListUpsert(UUID roomId, long listVersion) {
+        roomListChangeIndex.markDirty(roomId, listVersion);
     }
 
     @Override
-    public void roomListRemoved(UUID roomId, long listVersion, String reason) {
-        roomListEventBuffer.removed(roomId, listVersion, reason);
+    public void roomListRemoved(UUID roomId, long listVersion) {
+        roomListChangeIndex.markDirty(roomId, listVersion);
     }
 
     @Override

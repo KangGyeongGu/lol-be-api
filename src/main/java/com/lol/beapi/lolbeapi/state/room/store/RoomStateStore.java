@@ -22,6 +22,8 @@ public interface RoomStateStore {
      * */
     Optional<RoomState> getRoom(UUID roomId);
 
+    Map<UUID, RoomState> getRooms(List<UUID> roomIds);
+
     /**
      * 방 및 연관 상태 제거
      * */

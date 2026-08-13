@@ -210,7 +210,7 @@ public class GameService {
             roomStateStore.getRoom(game.roomId()).ifPresent(room -> {
                 roomStateStore.deleteRoom(game.roomId());
                 long version = roomStateStore.incrementAndGetListVersion();
-                roomEventPublisher.roomListRemoved(game.roomId(), version, "GAME_FINISHED");
+                roomEventPublisher.roomListRemoved(game.roomId(), version);
             });
         });
 
