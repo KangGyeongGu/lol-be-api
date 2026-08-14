@@ -4,6 +4,7 @@ import com.lol.beapi.lolbeapi.state.room.dto.RoomHostHistoryRecord;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomKickRecord;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomPlayerState;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomState;
+import com.lol.beapi.lolbeapi.state.room.index.RoomListChangeIndex;
 import com.lol.beapi.lolbeapi.state.room.store.RoomStateStore;
 import org.springframework.stereotype.Component;
 
@@ -13,13 +14,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Component
-public class InMemoryRoomStateStore implements RoomStateStore {
+public class InMemoryRoomStateStore implements RoomStateStore, RoomListChangeIndex {
 
     private final ConcurrentHashMap<UUID, RoomState> rooms = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ConcurrentHashMap<UUID, RoomPlayerState>> roomPlayers = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, ConcurrentHashMap<UUID, UUID>> activePlayerIds = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, CopyOnWriteArrayList<RoomKickRecord>> roomKicks = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, CopyOnWriteArrayList<RoomHostHistoryRecord>> roomHostHistories = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, Long> dirty = new ConcurrentHashMap<>();
     private final AtomicLong listVersion = new AtomicLong();
 
     @Override
@@ -30,6 +32,16 @@ public class InMemoryRoomStateStore implements RoomStateStore {
     @Override
     public Optional<RoomState> getRoom(UUID roomId) {
         return Optional.ofNullable(rooms.get(roomId));
+    }
+
+    @Override
+    public Map<UUID, RoomState> getRooms(List<UUID> roomIds) {
+        Map<UUID, RoomState> result = new HashMap<>();
+        for (UUID roomId : roomIds) {
+            RoomState room = rooms.get(roomId);
+            if (room != null) result.put(roomId, room);
+        }
+        return result;
     }
 
     @Override
@@ -191,5 +203,26 @@ public class InMemoryRoomStateStore implements RoomStateStore {
     @Override
     public List<RoomHostHistoryRecord> getHostHistories(UUID roomId) {
         return List.copyOf(roomHostHistories.getOrDefault(roomId, new CopyOnWriteArrayList<>()));
+    }
+
+    @Override
+    public void markDirty(UUID roomId, long version) {
+        dirty.merge(roomId, version, Math::max);
+    }
+
+    @Override
+    public List<DirtyRoom> getDirtySince(long lastVersion) {
+        List<DirtyRoom> result = new ArrayList<>();
+        dirty.forEach((roomId, version) -> {
+            if (version > lastVersion) result.add(new DirtyRoom(roomId, version));
+        });
+        return result;
+    }
+
+    @Override
+    public void trimBelow(long minVersion) {
+        dirty.forEach((roomId, version) -> {
+            if (version <= minVersion) dirty.remove(roomId, version);
+        });
     }
 }

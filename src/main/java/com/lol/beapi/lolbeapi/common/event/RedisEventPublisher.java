@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -21,6 +22,7 @@ public class RedisEventPublisher implements EventPublisher {
     private static final String QUEUE_ERRORS = "/queue/errors";
 
     private final RedisTemplate<String, Object> redisTemplate;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Override
     public <T> void broadcast(String topic, EventType type, T data) {
@@ -30,6 +32,11 @@ public class RedisEventPublisher implements EventPublisher {
     @Override
     public <T> void broadcast(String topic, EventType type, T data, Instant serverTime) {
         publish(new StompBridgeMessage(StompBridgeMessage.TOPIC, topic, null, EventEnvelope.of(type, data, serverTime)));
+    }
+
+    @Override
+    public <T> void broadcastLocal(String topic, EventType type, T data) {
+        messagingTemplate.convertAndSend(topic, EventEnvelope.of(type, data));
     }
 
     @Override

@@ -115,5 +115,7 @@ public final class RedisKeyBuilder {
         return P + "ws:sessionUser:" + sessionId;
     }
 
+    public static String roomDirty() { return P + "room:dirty"; }
+
     public static final String STOMP_BRIDGE_CHANNEL = P + "stomp-bridge";
 }

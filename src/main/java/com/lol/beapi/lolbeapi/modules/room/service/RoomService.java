@@ -64,8 +64,7 @@ public class RoomService {
 
             long version = roomStateStore.incrementAndGetListVersion();
 
-            RoomSummaryResponse summary = RoomSummaryResponse.from(room, 1);
-            roomEventPublisher.roomListUpsert(summary, version);
+            roomEventPublisher.roomListUpsert(room.id(), version);
 
             return buildRoomDetailResponse(roomId);
         });
@@ -115,9 +114,7 @@ public class RoomService {
                                 player.joinedAt())
                 );
 
-                roomEventPublisher.roomListUpsert(
-                        RoomSummaryResponse.from(room, currentPlayers), version
-                );
+                roomEventPublisher.roomListUpsert(room.id(), version);
             }
 
             return buildRoomDetailResponse(roomId);
@@ -155,7 +152,7 @@ public class RoomService {
             if (remaining.isEmpty()) {
                 roomStateStore.deleteRoom(roomId);
                 long version = roomStateStore.incrementAndGetListVersion();
-                roomEventPublisher.roomListRemoved(roomId, version, "EMPTY");
+                roomEventPublisher.roomListRemoved(roomId, version);
                 return null;
             }
 
@@ -185,7 +182,7 @@ public class RoomService {
             // 방 구독자에 해당 참가자 퇴장 브로드캐스트
             roomEventPublisher.roomPlayerLeft(roomId, userId);
             // 방 목록 상태 변경 브로드캐스트
-            roomEventPublisher.roomListUpsert(RoomSummaryResponse.from(current, remaining.size()), version);
+            roomEventPublisher.roomListUpsert(current.id(), version);
 
             return buildRoomDetailResponse(roomId);
         });
@@ -264,7 +261,7 @@ public class RoomService {
             // 강퇴 이벤트 브로드캐스트
             roomEventPublisher.roomKicked(roomId, targetUserId, requesterId, now);
             roomEventPublisher.roomPlayerLeft(roomId, targetUserId);
-            roomEventPublisher.roomListUpsert(RoomSummaryResponse.from(room, currentPlayers), version);
+            roomEventPublisher.roomListUpsert(room.id(), version);
 
             return buildRoomDetailResponse(roomId);
         });
@@ -339,8 +336,7 @@ public class RoomService {
             roomEventPublisher.roomGameStarted(
                     roomId, gameId, room.gameType(),
                     pageRoute, now, null, 0L);
-            roomEventPublisher.roomListUpsert(
-                    RoomSummaryResponse.from(updated, active.size()), version);
+            roomEventPublisher.roomListUpsert(updated.id(), version);
 
             return gameId;
         });

@@ -29,6 +29,11 @@ public class StompEventPublisher implements EventPublisher {
     }
 
     @Override
+    public <T> void broadcastLocal(String topic, EventType type, T data) {
+        messagingTemplate.convertAndSend(topic, EventEnvelope.of(type, data));
+    }
+
+    @Override
     public <T> void sendToUser(String userId, String destination, EventType type, T data) {
         messagingTemplate.convertAndSendToUser(userId, destination, EventEnvelope.of(type, data));
     }

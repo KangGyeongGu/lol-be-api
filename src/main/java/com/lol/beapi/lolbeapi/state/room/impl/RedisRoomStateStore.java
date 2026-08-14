@@ -5,6 +5,7 @@ import com.lol.beapi.lolbeapi.state.room.dto.RoomHostHistoryRecord;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomKickRecord;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomPlayerState;
 import com.lol.beapi.lolbeapi.state.room.dto.RoomState;
+import com.lol.beapi.lolbeapi.state.room.index.RoomListChangeIndex;
 import com.lol.beapi.lolbeapi.state.room.store.RoomStateStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -12,6 +13,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.stereotype.Component;
@@ -24,7 +26,7 @@ import java.util.stream.Collectors;
 @Primary
 @ConditionalOnProperty(prefix = "app.redis", name = "enabled", havingValue = "true")
 @RequiredArgsConstructor
-public class RedisRoomStateStore implements RoomStateStore {
+public class RedisRoomStateStore implements RoomStateStore, RoomListChangeIndex {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private final StringRedisTemplate stringRedisTemplate;
@@ -59,6 +61,26 @@ public class RedisRoomStateStore implements RoomStateStore {
     @Override
     public Optional<RoomState> getRoom(UUID roomId) {
         return Optional.ofNullable((RoomState) redisTemplate.opsForValue().get(RedisKeyBuilder.room(roomId)));
+    }
+
+    @Override
+    public Map<UUID, RoomState> getRooms(List<UUID> roomIds) {
+        if (roomIds == null || roomIds.isEmpty()) return Map.of();
+
+        List<String> keys = roomIds.stream()
+                .map(RedisKeyBuilder::room)
+                .collect(Collectors.toList());
+
+        List<Object> values = redisTemplate.opsForValue().multiGet(keys);
+        if (values == null) return Map.of();
+
+        Map<UUID, RoomState> result = new HashMap<>();
+        for (int i = 0; i < roomIds.size(); i++) {
+            if (values.get(i) instanceof RoomState room) {
+                result.put(roomIds.get(i), room);
+            }
+        }
+        return result;
     }
 
     @Override
@@ -249,5 +271,33 @@ public class RedisRoomStateStore implements RoomStateStore {
         return values.stream()
                 .map(v -> (RoomHostHistoryRecord) v)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public void markDirty(UUID roomId, long version) {
+        stringRedisTemplate.opsForZSet().add(RedisKeyBuilder.roomDirty(), roomId.toString(), (double) version);
+    }
+
+    @Override
+    public void trimBelow(long minVersion) {
+        stringRedisTemplate.opsForZSet()
+                .removeRangeByScore(RedisKeyBuilder.roomDirty(), Double.NEGATIVE_INFINITY, (double) minVersion);
+    }
+
+    @Override
+    public List<DirtyRoom> getDirtySince(long lastVersion) {
+        Set<ZSetOperations.TypedTuple<String>> tuples = stringRedisTemplate.opsForZSet()
+                .rangeByScoreWithScores(RedisKeyBuilder.roomDirty(), lastVersion + 1, Double.POSITIVE_INFINITY);
+
+        if (tuples == null || tuples.isEmpty()) return List.of();
+
+        List<DirtyRoom> result = new ArrayList<>(tuples.size());
+
+        for (ZSetOperations.TypedTuple<String> tuple : tuples) {
+            if (tuple.getValue() == null || tuple.getScore() == null) continue;
+            result.add(new DirtyRoom(UUID.fromString(tuple.getValue()), tuple.getScore().longValue()));
+        }
+
+        return result;
     }
 }
