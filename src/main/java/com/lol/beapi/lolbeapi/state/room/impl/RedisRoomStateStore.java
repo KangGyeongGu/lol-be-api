@@ -192,23 +192,20 @@ public class RedisRoomStateStore implements RoomStateStore, RoomListChangeIndex 
 
         byte[][] keys = new byte[roomIds.size()][];
         for (int i = 0; i < roomIds.size(); i++) {
-            keys[i] = redisTemplate.getStringSerializer().serialize(RedisKeyBuilder.roomPlayers(roomIds.get(i)));
+            keys[i] = redisTemplate.getStringSerializer().serialize(RedisKeyBuilder.roomActivePlayers(roomIds.get(i)));
         }
 
         List<Object> values = redisTemplate.executePipelined((RedisCallback<Object>) connection -> {
             for (byte[] key : keys) {
-                connection.hashCommands().hVals(key);
+                connection.setCommands().sCard(key);
             }
             return null;
         });
 
         Map<UUID, Long> counts = new HashMap<>();
         for (int i = 0; i < roomIds.size(); i++) {
-            long active = ((List<?>) values.get(i)).stream()
-                    .map(v -> (RoomPlayerState) v)
-                    .filter(player -> player.leftAt() == null)
-                    .count();
-            counts.put(roomIds.get(i), active);
+            Long active = (Long) values.get(i);
+            counts.put(roomIds.get(i), active == null ? 0L : active);
         }
 
         return counts;
